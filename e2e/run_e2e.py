@@ -313,8 +313,8 @@ def main():
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
     check("شاشة إعداد المشرف تظهر عند أول تشغيل", wait_for("إعداد حساب المشرف", 90) is not None)
     check("حقل الاسم", fill_edit("الاسم", "Supervisor"))
-    check("حقل PIN", fill_edit("رمز PIN", "1234"))
-    check("حقل تأكيد PIN", fill_edit("تأكيد رمز PIN", "1234"))
+    check("حقل PIN", fill_edit("رمز PIN", "7391"))
+    check("حقل تأكيد PIN", fill_edit("تأكيد رمز PIN", "7391"))
     tap_text("إنشاء الحساب والدخول", 20)
     node = wait_for("الدخول والحساب", 90)
     check("التطبيق يفتح وتبويب الدخول والحساب يظهر (قاعدة SQLite تعمل)", node is not None)
@@ -464,7 +464,7 @@ def main():
     root_ok = wait_for("تقدم المراجعة", 20)
     check("لوحة العمل تعرض التقدم", root_ok is not None)
     tap_tab("التقارير", "اعتماد التقرير")
-    check("قبل الاعتماد: التفاصيل مقفلة", wait_for("التقارير التفصيلية مقفلة", 20) is not None)
+    check("قبل الاعتماد: التقرير مرحلي وغير معتمد", wait_for("تقرير مرحلي — غير معتمد", 20) is not None)
     check("قبل الاعتماد: لا اعتماد والفواتير لم تنتهِ", find(dump(), "لم تنتهِ الجلسة") is not None)
     # الفاتورة 1 مُعاد فتحها ومكتملة، والفاتورة 2 مكتملة ومرحّلة: نُنهيهما فتنتهي الجلسة
     tap_tab("التدقيق", "امسح رقم الطلب")
@@ -483,6 +483,7 @@ def main():
     else:
         check("حقل اسم المعتمِد", fill_edit("اسم المعتمِد", "Supervisor"))
         tap_text("اعتماد وتوقيع التقرير", 20)
+        tap_text("عرض التفاصيل", 20)
         check("بعد الاعتماد تظهر أخطاء التجهيز", wait_for("أخطاء التجهيز", 25) is not None)
         root = dump()
         check("التقرير يسرد الكود الخاطئ 9999", find(root, "9999") is not None)

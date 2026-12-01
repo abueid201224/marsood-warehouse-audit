@@ -29,36 +29,36 @@ describe("المشغّلون والتدقيق", () => {
   });
 
   it("أول مشغّل يصبح مشرفاً ويدخل مباشرة، ثم يُشترط الدخول", async () => {
-    const boss = await e.createOperator("المشرف", "1234", "operator");
+    const boss = await e.createOperator("المشرف", "7391", "operator");
     expect(boss.role).toBe("supervisor");
     await e.logout();
     await expect(e.importRows(rows, "f.xlsx")).rejects.toThrow("سجّل الدخول");
     await expect(e.handleScan(ORDER)).rejects.toThrow("سجّل الدخول");
-    expect((await e.login("المشرف", "0000")).ok).toBe(false);
-    expect((await e.login("المشرف", "1234")).ok).toBe(true);
+    expect((await e.login("المشرف", "2058")).ok).toBe(false);
+    expect((await e.login("المشرف", "7391")).ok).toBe(true);
   });
 
   it("القفل بعد 5 محاولات خاطئة", async () => {
-    await e.createOperator("سالم", "1234");
+    await e.createOperator("سالم", "7391");
     await e.logout();
-    for (let i = 0; i < 5; i++) await e.login("سالم", "9999");
-    const r = await e.login("سالم", "1234");
+    for (let i = 0; i < 5; i++) await e.login("سالم", "3047");
+    const r = await e.login("سالم", "7391");
     expect(r.ok).toBe(false);
   });
 
   it("المشغّل العادي لا يدير المشغّلين ولا يستعيد", async () => {
-    await e.createOperator("مشرف", "1234");
-    await e.createOperator("عامل", "5678", "operator");
+    await e.createOperator("مشرف", "7391");
+    await e.createOperator("عامل", "4826", "operator");
     await e.logout();
-    await e.login("عامل", "5678");
-    await expect(e.createOperator("آخر", "1111")).rejects.toThrow("للمشرف");
+    await e.login("عامل", "4826");
+    await expect(e.createOperator("آخر", "6174")).rejects.toThrow("للمشرف");
     await expect(e.listOperators()).rejects.toThrow("للمشرف");
     await expect(e.auditLog()).rejects.toThrow("للمشرف");
     await expect(e.resetAll()).rejects.toThrow("للمشرف");
   });
 
   it("يُسجَّل اسم المشغّل في المسحات والتدقيق، والسجل للإضافة فقط", async () => {
-    await e.createOperator("سالم", "1234");
+    await e.createOperator("سالم", "7391");
     await e.importRows(rows, "f.xlsx");
     await e.handleScan(ORDER);
     await e.handleScan("1001");
@@ -75,7 +75,7 @@ describe("المشغّلون والتدقيق", () => {
   });
 
   it("لا يعطّل المشرف الوحيد ولا نفسه", async () => {
-    const boss = await e.createOperator("مشرف", "1234");
+    const boss = await e.createOperator("مشرف", "7391");
     await expect(e.setOperatorActive(boss.id, false)).rejects.toThrow("حسابك الحالي");
   });
 });
@@ -148,7 +148,7 @@ describe("إنتاجية المشغّلين", () => {
   it("تحسب الوحدات والأخطاء ووقت النشاط (الفجوات الطويلة لا تُحتسب)", async () => {
     let t = Date.parse("2026-11-02T08:00:00.000Z");
     const e = await makeEngine(() => new Date(t).toISOString());
-    await e.createOperator("سالم", "1234");
+    await e.createOperator("سالم", "7391");
     await e.importRows([...rows, { orderNo: ORDER, invoiceNo: "I1", itemCode: "1002", unit: "", qty: 1, sourceRow: 2 }], "f.xlsx");
     t += 1000; await e.handleScan(ORDER);
     t += 30_000; await e.handleScan("1001");
@@ -164,10 +164,10 @@ describe("إنتاجية المشغّلين", () => {
 
   it("للمشرف فقط", async () => {
     const e = await makeEngine();
-    await e.createOperator("مشرف", "1234");
-    await e.createOperator("عامل", "5678", "operator");
+    await e.createOperator("مشرف", "7391");
+    await e.createOperator("عامل", "4826", "operator");
     await e.logout();
-    await e.login("عامل", "5678");
+    await e.login("عامل", "4826");
     await expect(e.operatorStats(null)).rejects.toThrow("للمشرف");
   });
 });
@@ -175,8 +175,8 @@ describe("إنتاجية المشغّلين", () => {
 describe("سجل الأعطال المحلي", () => {
   it("يُسجَّل ويُقتطع، ويقرؤه المشرف فقط، ولا يرمي أبداً", async () => {
     const e = await makeEngine();
-    await e.createOperator("مشرف", "1234");
-    await e.createOperator("عامل", "5678", "operator");
+    await e.createOperator("مشرف", "7391");
+    await e.createOperator("عامل", "4826", "operator");
     for (let i = 0; i < 305; i++) await e.logDiag("js", `خطأ ${i}`, "stack");
     const log = await e.diagLog(1000);
     expect(log).toHaveLength(300);
@@ -184,11 +184,11 @@ describe("سجل الأعطال المحلي", () => {
     await e.logDiag("x", "y".repeat(2000), null);
     expect((await e.diagLog(1))[0].message).toHaveLength(500);
     await e.logout();
-    await e.login("عامل", "5678");
+    await e.login("عامل", "4826");
     await expect(e.diagLog()).rejects.toThrow("للمشرف");
     await e.logDiag("js", "من مشغّل"); // يعمل بلا صلاحية
     await e.logout();
-    await e.login("مشرف", "1234");
+    await e.login("مشرف", "7391");
     await e.clearDiag();
     expect(await e.diagLog()).toHaveLength(0);
   });

@@ -1,6 +1,8 @@
 import { AuditSessionEngine, SAFE_SWITCH_WINDOW_MS, classifyItemScan } from "./auditSession";
 import { MAX_ITEM_CODE_LENGTH, codeKey, fitsItemCode, normalizeCode } from "./codes";
 import type { ImportRow } from "./importer";
+import { checkTotalsInvariants, percent } from "./metrics";
+import { PIN_PATTERN, lockMessage, lockMsForFailures, weakPinReason } from "./pinPolicy";
 import { hashPin, randomSalt } from "./sha256";
 
 /* ------------------------------------------------------------------ */
@@ -157,6 +159,8 @@ export interface SessionTotals {
   overUnits: number;
   /** دقة المطابقة % = المطابق ÷ المطلوب. */
   accuracy: number;
+  /** مخالفات الثوابت الحسابية (فارغة دائماً إن سلمت البيانات): المطابق ≤ المطلوب، والمطابق + النقص = المطلوب. */
+  invariantProblems: string[];
 }
 
 export interface SessionApproval {
@@ -424,7 +428,7 @@ export function localDay(iso: string): string {
 }
 
 function toView(row: InvoiceRow): InvoiceView {
-  const progress = row.total_qty > 0 ? Math.round((row.done_qty / row.total_qty) * 100) : 0;
+  const progress = percent(row.done_qty, row.total_qty);
   return { ...row, progress };
 }
 
@@ -1147,6 +1151,7 @@ export class AuditEngine {
     const total = inv?.total ?? 0;
     const required = inv?.required ?? 0;
     const accepted = inv?.accepted ?? 0;
+    const shortUnits = units?.short ?? 0;
     return {
       invoices: total,
       matchedInvoices: inv?.matched ?? 0,
@@ -1154,9 +1159,10 @@ export class AuditEngine {
       requiredUnits: required,
       acceptedUnits: accepted,
       scannedUnits: units?.scanned ?? 0,
-      shortUnits: units?.short ?? 0,
+      shortUnits,
       overUnits: units?.over ?? 0,
-      accuracy: required > 0 ? Math.round((accepted / required) * 1000) / 10 : 0,
+      accuracy: percent(accepted, required, 1),
+      invariantProblems: checkTotalsInvariants({ requiredUnits: required, acceptedUnits: accepted, shortUnits }),
     };
   }
 
@@ -1502,8 +1508,8 @@ export class AuditEngine {
     const [posted] = await this.db.all<{ at: string | null }>("SELECT MIN(posted_at) AS at FROM invoice_state WHERE status = 'posted'");
     return {
       acceptedUnits,
-      accuracy: totalScans > 0 ? Math.round((ok / totalScans) * 1000) / 10 : null,
-      firstPassYield: closedCount > 0 ? Math.round(((closed?.clean ?? 0) / closedCount) * 1000) / 10 : null,
+      accuracy: totalScans > 0 ? percent(ok, totalScans, 1) : null,
+      firstPassYield: closedCount > 0 ? percent(closed?.clean ?? 0, closedCount, 1) : null,
       avgCycleSeconds: closed?.cycle ?? null,
       activeHours,
       unitsPerHour,
@@ -1584,7 +1590,9 @@ export class AuditEngine {
       this.tx(async () => {
         const clean = name.trim();
         if (clean.length < 2) throw new Error("اسم المشغّل قصير جداً.");
-        if (!/^\d{4,8}$/.test(pin)) throw new Error("رمز PIN من 4 إلى 8 أرقام.");
+        if (!PIN_PATTERN.test(pin)) throw new Error("رمز PIN من 4 إلى 8 أرقام.");
+        const weak = weakPinReason(pin);
+        if (weak) throw new Error(weak);
         const first = (await this.countOperators()) === 0;
         if (!first) await this.requireSession("supervisor");
         const [dup] = await this.db.all<{ id: number }>("SELECT id FROM operators WHERE name = ?", [clean]);
@@ -1603,9 +1611,10 @@ export class AuditEngine {
   login(name: string, pin: string): Promise<{ ok: true; session: Session } | { ok: false; reason: string }> {
     return this.enqueue(async () => {
       const key = name.trim().toLowerCase();
+      const nowMs = Date.parse(this.now());
       const fail = this.failures.get(key);
-      if (fail && fail.until > Date.now()) {
-        return { ok: false as const, reason: `محاولات كثيرة خاطئة. انتظر ${Math.ceil((fail.until - Date.now()) / 1000)} ثانية.` };
+      if (fail && fail.until > nowMs) {
+        return { ok: false as const, reason: lockMessage(fail.until - nowMs) };
       }
       const [row] = await this.db.all<{ id: number; name: string; salt: string; pin_hash: string; role: Role; active: number }>(
         "SELECT * FROM operators WHERE name = ? COLLATE NOCASE",
@@ -1613,9 +1622,10 @@ export class AuditEngine {
       );
       if (!row || !row.active || hashPin(pin, row.salt) !== row.pin_hash) {
         const count = (fail?.count ?? 0) + 1;
-        this.failures.set(key, { count, until: count >= 5 ? Date.now() + 60_000 : 0 });
+        const lockMs = lockMsForFailures(count);
+        this.failures.set(key, { count, until: lockMs ? nowMs + lockMs : 0 });
         await this.audit("login_failed", name.trim(), `محاولة ${count}`, name.trim());
-        return { ok: false as const, reason: count >= 5 ? "تم القفل لمدة دقيقة بعد 5 محاولات خاطئة." : "الاسم أو الرمز غير صحيح." };
+        return { ok: false as const, reason: lockMs ? `${lockMessage(lockMs)} (بعد ${count} محاولات خاطئة)` : "الاسم أو الرمز غير صحيح." };
       }
       this.failures.delete(key);
       const session: Session = { id: row.id, name: row.name, role: row.role };
@@ -1662,7 +1672,9 @@ export class AuditEngine {
     return this.enqueue(() =>
       this.tx(async () => {
         await this.requireSession("supervisor");
-        if (!/^\d{4,8}$/.test(pin)) throw new Error("رمز PIN من 4 إلى 8 أرقام.");
+        if (!PIN_PATTERN.test(pin)) throw new Error("رمز PIN من 4 إلى 8 أرقام.");
+        const weak = weakPinReason(pin);
+        if (weak) throw new Error(weak);
         const [target] = await this.db.all<OperatorRow>("SELECT id, name, role, active FROM operators WHERE id = ?", [id]);
         if (!target) throw new Error("المشغّل غير موجود.");
         const salt = randomSalt();

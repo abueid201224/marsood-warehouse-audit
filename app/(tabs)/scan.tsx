@@ -3,7 +3,8 @@ import { Pressable, Switch } from "react-native";
 import { StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { backupQuietly } from "@/lib/backup/files";
+import { backupQuietly, runBackup } from "@/lib/backup/files";
+import { exportReport, resolveExportFolder } from "@/lib/export/files";
 import { Button, Card, EmptyState, Header, Metric, Notice, ProgressBar, Screen, SectionTitle, StatusBadge } from "@/components/MarsoodUI";
 import { CameraScanner } from "@/components/CameraScanner";
 import { PrintAlert } from "@/components/PrintAlert";
@@ -302,13 +303,17 @@ export default function ScanScreen() {
     if (!engine) return;
     const run = async () => {
       try {
-        if (status?.status === "ended") backupQuietly(engine, "event");
+        if (status?.status === "ended") {
+          // لا مسح قبل نسخة احتياطية مكتملة؛ وإن وُجد مجلد تصدير محفوظ يُصدَّر التقرير إليه أيضاً
+          await runBackup(engine, "event");
+          if (await resolveExportFolder(engine, false)) await exportReport(engine, "xlsx").catch(() => undefined);
+        }
         await engine.startSession();
         setFeedback(null);
         completeShown.current = false;
         await refresh();
       } catch (cause) {
-        setFeedback({ tone: "danger", title: "تعذر بدء الجلسة", body: cause instanceof Error ? cause.message : "خطأ غير متوقع." });
+        setFeedback({ tone: "danger", title: "تعذر بدء الجلسة (لم يُمسح شيء)", body: cause instanceof Error ? cause.message : "خطأ غير متوقع." });
       }
     };
     if (status?.status === "ended") {

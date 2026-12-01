@@ -112,6 +112,7 @@ export default function ReportScreen() {
                 <Metric label="زيادة (قطعة)" value={String(report.totals.overUnits)} icon="plus-circle-outline" accent={report.totals.overUnits ? palette.amber : palette.tealDeep} />
               </View>
               <ProgressBar percent={report.totals.accuracy} color={palette.teal} />
+              {report.totals.invariantProblems.length ? <Notice title="تنبيه: عدم اتساق في الإجماليات" body={report.totals.invariantProblems.join("؛ ")} tone="danger" /> : null}
               <Text style={styles.empty}>العجز والزيادة يُحسبان لكل صنف على حدة؛ زيادة صنف لا تعوّض عجز صنف آخر.</Text>
             </Card>
           ) : null}
@@ -126,19 +127,19 @@ export default function ReportScreen() {
               <Notice title="لم تنتهِ الجلسة" body={`متبقٍ ${report.stats.remaining} فاتورة؛ يُفتح الاعتماد بعد انتهاء جميعها.`} tone="info" />
             ) : (
               <>
-                <TextInput value={approver} onChangeText={setApprover} placeholder="اسم المعتمِد" placeholderTextColor={palette.muted} style={styles.input} />
+                <TextInput value={approver} onChangeText={setApprover} placeholder="اسم المعتمِد" accessibilityLabel="اسم المعتمِد" placeholderTextColor={palette.muted} style={styles.input} />
                 <Button title="اعتماد وتوقيع التقرير" icon="draw" variant="success" onPress={() => void approve()} disabled={!approver.trim()} />
               </>
             )}
           </Card>
-          {!report.approval ? <Notice title="التقارير التفصيلية مقفلة" body="الاطلاع على التفاصيل وطباعة التقارير وتصديرها يُفتح بعد اعتماد تقرير الجلسة." tone="warning" icon="lock-outline" /> : (
+          {!report.approval ? <Notice title="تقرير مرحلي — غير معتمد" body="للاطلاع فقط: الأرقام قابلة للتغير حتى انتهاء الجلسة. الطباعة والتصدير الرسمي يُفتحان بعد اعتماد التقرير." tone="warning" icon="lock-outline" /> : null}
           <>
           <View style={styles.metrics}>
             <Metric label="أخطاء تجهيز" value={String(wrongTotal)} icon="close-octagon-outline" accent={wrongTotal ? palette.red : palette.tealDeep} />
             <Metric label="تجهيز زائد" value={String(overTotal)} icon="plus-circle-outline" accent={overTotal ? palette.amber : palette.tealDeep} />
             <Metric label="أصناف ناقصة مرحّلة" value={String(report.shortages.length)} icon="package-variant-closed-remove" accent={report.shortages.length ? palette.amber : palette.tealDeep} />
           </View>
-          <View style={styles.actions}>
+          {report.approval ? <View style={styles.actions}>
             <View style={styles.action}><Button title="طباعة التقرير" icon="printer-outline" onPress={print} /></View>
             <View style={styles.action}><Button title="مشاركة كنص" icon="share-variant-outline" variant="outline" onPress={share} /></View>
             <View style={styles.action}><Button title="حفظ Excel" icon="file-excel-outline" variant="outline" onPress={() => void save("xlsx")} disabled={exporting} /></View>
@@ -147,7 +148,7 @@ export default function ReportScreen() {
             <View style={styles.action}><Button title="حفظ CSV (الفواتير)" icon="file-delimited-outline" variant="outline" onPress={() => void save("invoices-csv")} disabled={exporting} /></View>
             <View style={styles.action}><Button title="مجلد الحفظ" icon="folder-cog-outline" variant="outline" onPress={() => void changeFolder()} disabled={exporting} /></View>
             <View style={styles.action}><Button title="تحديث" icon="refresh" variant="outline" onPress={load} /></View>
-          </View>
+          </View> : <Button title="تحديث" icon="refresh" variant="outline" onPress={load} />}
           {empty ? <Card><EmptyState icon="check-decagram-outline" title="لا توجد أخطاء" body="لم تُسجَّل أخطاء تجهيز أو تجهيز زائد أو نواقص حتى الآن." /></Card> : null}
 
           <Button title={details ? "إخفاء التفاصيل" : "عرض التفاصيل"} icon={details ? "chevron-up" : "chevron-down"} variant="outline" onPress={() => setDetails((v) => !v)} />
@@ -161,7 +162,6 @@ export default function ReportScreen() {
           </>
           ) : null}
           </>
-          )}
         </>
       ) : null}
     </Screen>

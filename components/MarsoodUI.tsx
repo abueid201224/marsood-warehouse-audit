@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
   sectionHint: { color: palette.muted, fontSize: 14, textAlign: "right", marginTop: 3 },
   card: { backgroundColor: palette.surface, borderRadius: 20, padding: 18, borderWidth: 1, borderColor: palette.line, gap: 14 },
   button: { minHeight: 48, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9 },
-  buttonCompact: { minHeight: 38, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12 },
+  buttonCompact: { minHeight: 44, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12 },
   buttonPrimary: { backgroundColor: palette.ink },
   buttonSecondary: { backgroundColor: palette.tealPale },
   buttonOutline: { backgroundColor: palette.surface, borderColor: palette.line, borderWidth: 1 },

@@ -1,3 +1,4 @@
+import { percent } from "./metrics";
 /**
  * AuditSessionEngine: منطق التدقيق النقي (بلا قاعدة بيانات ولا واجهة) لسهولة اختباره بمعزل.
  * - تصنيف المسحة (مطابقة/زائدة).
@@ -39,7 +40,7 @@ export function classifyItemScan(scanned: number, qty: number): ItemScanKind {
 /** نسبة اكتمال صنف مقيّدة بين 0 و100. */
 export function itemPercent(scanned: number, qty: number): number {
   if (!(qty > 0)) return scanned > 0 ? 100 : 0;
-  return Math.max(0, Math.min(100, Math.round((scanned / qty) * 100)));
+  return percent(scanned, qty);
 }
 
 /** الفروقات صنفاً بصنف دون تعويض متبادل. */
@@ -73,7 +74,7 @@ export function computeVariances(items: readonly ItemProgress[]): VarianceSummar
     overUnits,
     requiredUnits,
     acceptedUnits,
-    percent: requiredUnits > 0 ? Math.round((acceptedUnits / requiredUnits) * 100) : 0,
+    percent: percent(acceptedUnits, requiredUnits),
   };
 }
 
