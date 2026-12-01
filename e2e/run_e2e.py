@@ -113,7 +113,7 @@ def tap_tab(name, expect, attempts=4):
         if root is not None:
             for n in root.iter("node"):
                 desc = n.attrib.get("content-desc", "")
-                if desc.endswith(", " + name):
+                if desc == name or desc.startswith(name + ",") or desc.endswith(", " + name):
                     target = n
                     break
         print(f"--- تبويب «{name}» محاولة {attempt}: عقدة={'نعم ' + target.attrib.get('bounds', '') + ' clickable=' + target.attrib.get('clickable', '') if target is not None else 'لا'}", flush=True)
@@ -316,19 +316,20 @@ def main():
     check("حقل PIN", fill_edit("رمز PIN", "1234"))
     check("حقل تأكيد PIN", fill_edit("تأكيد رمز PIN", "1234"))
     tap_text("إنشاء الحساب والدخول", 20)
-    node = wait_for("مِرصاد المستودع", 90)
-    check("التطبيق يفتح ولوحة العمل تظهر (قاعدة SQLite تعمل)", node is not None)
+    node = wait_for("الدخول والحساب", 90)
+    check("التطبيق يفتح وتبويب الدخول والحساب يظهر (قاعدة SQLite تعمل)", node is not None)
     if node is None:
         return
+    check("القائمة الجانبية تعرض تبويب التدقيق", find(dump(), "التدقيق") is not None)
+
+    # ---------- بدء الجلسة ثم الاستيراد من تبويب التدقيق ----------
+    check("الانتقال إلى تبويب التدقيق", tap_tab("التدقيق", "بدء الجلسة"))
+    check("زر بدء الجلسة ظاهر", tap_text("بدء الجلسة", 20))
+    check("بعد بدء الجلسة يظهر زر استيراد ملف جديد وزر المزامنة", wait_for("استيراد ملف جديد", 20) is not None and find(dump(), "مزامنة") is not None)
+    check("إنهاء الجلسة غير مفعّل قبل الاعتماد", find(dump(), "«إنهاء الجلسة» يُفعَّل بعد انتهاء آخر فاتورة واعتماد التقرير") is not None)
 
     # ---------- الاستيراد ----------
-    check("زر الاستيراد ظاهر", tap_text("استيراد ملف Excel", 20))
-    check("شاشة الاستيراد", wait_for("مزامنة المجلد اليومي", 20) is not None)
-    check("زر اختيار مجلد المزامنة ظاهر", wait_for("اختيار مجلد المزامنة", 10) is not None)
-    check("زر اختيار ملف واحد ظاهر", wait_for("تحديد ملف من الجهاز / Drive / OneDrive", 10) is not None)
-    tap_text("تحديد ملف من الجهاز / Drive / OneDrive", 20)
-    check("نافذة المصادر تعرض Google Drive وOneDrive", wait_for("OneDrive", 15) is not None and find(dump(), "Google Drive") is not None)
-    tap_text("متابعة واختيار الملف", 15)
+    check("زر استيراد ملف جديد ظاهر", tap_text("استيراد ملف جديد", 20))
     # أندرويد 12 فما دون: تظهر نافذة إذن التخزين؛ ثم يجب أن يفتح المنتقي دائماً
     handle_permission_dialog()
     time.sleep(3)
@@ -359,10 +360,11 @@ def main():
     tap_text("استيراد 5 سطر", 30)
     check("تم الاستيراد", wait_for("تم الاستيراد", 30) is not None)
     tap_text("بدء المسح", 20)
+    check("الرجوع إلى تبويب التدقيق بعد الاستيراد", wait_for("امسح رقم الطلب", 25) is not None)
 
     # ---------- إعداد الطباعة الصامتة ----------
     start_printer()
-    tap_tab("الإعدادات", "الطباعة التلقائية")
+    tap_tab("الإعدادات", "قاعدة بيانات الفواتير")
     check("شاشة الإعدادات", wait_for("قاعدة بيانات الفواتير", 20) is not None)
     tap_text("إضافة ملفات PDF (Drive / OneDrive / الجهاز)", 30)
     check("نافذة مصادر PDF تذكر التحديد المتعدد", wait_for("تحديد عدة ملفات PDF", 15) is not None)
@@ -383,7 +385,7 @@ def main():
         swipe(up=False)
     check("اختبار الاتصال يرسل استعلام قدرات الطابعة (Get-Printer-Attributes) إلى الطابعة", len(QUERIES) >= 1, str(QUERIES))
     print("   (ظهور نتيجة الاختبار على الشاشة:", wait_for("Mock", 8) is not None, ")", flush=True)
-    tap_tab("المسح", "امسح رقم الطلب")
+    tap_tab("التدقيق", "امسح رقم الطلب")
 
     # ---------- المسح بقارئ HID ----------
     time.sleep(2)
@@ -457,21 +459,41 @@ def main():
     tap_text("إعادة فتحها", 15)
     check("إعادة فتح الفاتورة المراجعة سابقاً", wait_for("أُعيد فتح الطلب 5550001112223", 15) is not None)
 
-    # ---------- لوحة العمل والتقرير ----------
+    # ---------- لوحة العمل والتقرير (التفاصيل بعد الاعتماد) ----------
     tap_tab("لوحة العمل", "مراجعة فواتير التجهيز")
     root_ok = wait_for("تقدم المراجعة", 20)
     check("لوحة العمل تعرض التقدم", root_ok is not None)
-    tap_tab("التقرير", "تقرير الأخطاء")
-    check("شاشة التقرير تعرض أخطاء التجهيز", wait_for("أخطاء التجهيز", 20) is not None)
+    tap_tab("التقارير", "اعتماد التقرير")
+    check("قبل الاعتماد: التفاصيل مقفلة", wait_for("التقارير التفصيلية مقفلة", 20) is not None)
+    check("قبل الاعتماد: لا اعتماد والفواتير لم تنتهِ", find(dump(), "لم تنتهِ الجلسة") is not None)
+    # الفاتورة 1 مُعاد فتحها ومكتملة، والفاتورة 2 مكتملة ومرحّلة: نُنهيهما فتنتهي الجلسة
+    tap_tab("التدقيق", "امسح رقم الطلب")
+    tap_text("إنهاء الفاتورة", 15)
+    check("إقفال الفاتورة الأولى بعد إعادة فتحها", wait_for("أُنهيت الفاتورة", 15) is not None)
+    scan("5550001112224")
+    check("فتح الفاتورة الثانية لإنهائها", wait_for("فُتح الطلب 5550001112224", 15) is not None)
+    tap_text("إنهاء الفاتورة", 15)
+    check("إقفال الفاتورة الثانية", wait_for("أُنهيت الفاتورة", 15) is not None)
+    check("تنبيه اكتمال الجلسة بعد آخر فاتورة", wait_for("اكتملت كل فواتير الجلسة", 20) is not None)
+    tap_text("لاحقاً", 10)
+    tap_tab("التقارير", "اعتماد التقرير")
     root = dump()
-    check("التقرير يسرد الكود الخاطئ 9999", find(root, "9999") is not None)
-    check("التقرير يسجل اسم المشغّل", find(root, "Supervisor") is not None)
-    check("سجل الطباعة في التقرير", wait_for("سجل الطباعة الصامتة", 40) is not None)
+    if find(root, "لم تنتهِ الجلسة") is not None:
+        check("الجلسة اكتملت ويمكن اعتمادها", False, "ما زالت فواتير متبقية")
+    else:
+        check("حقل اسم المعتمِد", fill_edit("اسم المعتمِد", "Supervisor"))
+        tap_text("اعتماد وتوقيع التقرير", 20)
+        check("بعد الاعتماد تظهر أخطاء التجهيز", wait_for("أخطاء التجهيز", 25) is not None)
+        root = dump()
+        check("التقرير يسرد الكود الخاطئ 9999", find(root, "9999") is not None)
+        check("التقرير يسجل اسم المشغّل", find(root, "Supervisor") is not None)
+        check("سجل الطباعة في التقرير", wait_for("سجل الطباعة الصامتة", 40) is not None)
+        check("زر إنهاء الجلسة يظهر بعد الاعتماد", wait_for("إنهاء الجلسة", 20) is not None)
     tap_tab("لوحة العمل", "مراجعة فواتير التجهيز")
     check("لوحة العمل تعرض مؤشرات الأداء", wait_for("مؤشرات الأداء", 20) is not None)
 
     # ---------- المشغّلون والتدقيق والنسخ الاحتياطي ----------
-    tap_tab("الإعدادات", "الطباعة التلقائية")
+    tap_tab("الإعدادات", "قاعدة بيانات الفواتير")
     check("لوحة المشرف: المشغّلون", wait_for("المشغّلون", 25) is not None)
     check("لوحة المشرف: سجل الأعطال", wait_for("سجل الأعطال", 25) is not None)
     check("لوحة المشرف: النسخ الاحتياطي", wait_for("نسخ احتياطي الآن", 25) is not None)
