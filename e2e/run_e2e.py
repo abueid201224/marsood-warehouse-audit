@@ -575,9 +575,11 @@ def main():
         tap_safe("عرض التفاصيل", exact=True)
         check("بعد الاعتماد تظهر أخطاء التجهيز", wait_for("أخطاء التجهيز", 25) is not None)
         root = dump()
-        check("التقرير يسرد الكود الخاطئ 9999", find(root, "9999") is not None)
+        check("التقرير يسرد الكود الخاطئ 9999", wait_for("9999", 20) is not None)
         check("التقرير يسجل اسم المشغّل", find(root, "Supervisor") is not None)
         check("سجل الطباعة في التقرير", wait_for("سجل الطباعة الصامتة", 40) is not None)
+        for _ in range(10):
+            swipe(up=False)
         check("زر إنهاء الجلسة يظهر بعد الاعتماد", wait_for("إنهاء الجلسة", 20) is not None)
     tap_tab("لوحة العمل", "مراجعة فواتير التجهيز")
     check("لوحة العمل تعرض مؤشرات الأداء", wait_for("مؤشرات الأداء", 20) is not None)
