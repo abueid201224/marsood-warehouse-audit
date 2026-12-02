@@ -75,6 +75,8 @@ def wait_for(needle, timeout=40, exact=False):
         node = find(root, needle, exact)
         if node is not None:
             return node
+        if ensure_foreground():
+            continue
         rounds += 1
         # تمرير تدريجي (خطوة واحدة كل جولة) كي لا يُقفز فوق العنصر في الصفحات الطويلة
         if rounds >= 2:
@@ -90,6 +92,17 @@ def wait_for(needle, timeout=40, exact=False):
     for l in labels(root)[:60]:
         print("   ", l)
     return None
+
+
+def ensure_foreground():
+    """إن خرج التطبيق من الواجهة (نافذة نظام طارئة كمعرض الصور) أعده دون فقدان حالته."""
+    top = "".join(l for l in adb("shell", "dumpsys", "activity", "activities").splitlines() if "topResumedActivity" in l)
+    if PKG in top or not top:
+        return False
+    print("   [تحذير] التطبيق ليس في الواجهة:", top.strip()[:150], "— إعادته", flush=True)
+    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
+    time.sleep(3)
+    return True
 
 
 def tap(node):
