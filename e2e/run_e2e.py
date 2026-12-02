@@ -118,6 +118,24 @@ def tap_text(needle, timeout=40, exact=False):
     return True
 
 
+def tap_safe(needle, exact=False, tries=8):
+    """يضغط عنصراً بعد تمريره إلى منطقة آمنة بعيدة عن شريط المهام السفلي في الأجهزة اللوحية."""
+    for _ in range(tries):
+        root = dump()
+        node = find(root, needle, exact)
+        if node is None:
+            swipe(up=True)
+            continue
+        height = max(int(v) for v in re.findall(r"\]\[\d+,(\d+)\]", root.find("node").attrib["bounds"])) if root is not None else 2000
+        _, cy = center(node.attrib["bounds"])
+        if cy > height * 0.78:
+            swipe(up=True)
+            continue
+        tap(node)
+        return True
+    return False
+
+
 def tap_tab(name, expect, attempts=4):
     """يضغط زر تبويب سفلي ويتأكد من ظهور محتوى الشاشة المقصودة، مع إعادة المحاولة وطباعة التشخيص."""
     for attempt in range(attempts):
@@ -399,7 +417,7 @@ def main():
     check("عُرفت العناوين العربية تلقائياً (لا اقتراح ترتيب افتراضي)", wait_for("عُرفت الأعمدة من العناوين", 15) is not None)
     check("أُبلغ عن الصفوف المعيبة بدل إسقاطها بصمت", wait_for("أسطر مستبعدة", 25) is not None)
     print("--- قبل ضغط الاستيراد:", labels(dump())[:60], flush=True)
-    tapped_import = tap_text("استيراد 5 سطر", 30, exact=True)
+    tapped_import = tap_safe("استيراد 5 سطر", exact=True)
     time.sleep(2)
     print("--- بعد ضغط الاستيراد (ضُغط=%s):" % tapped_import, labels(dump())[:60], flush=True)
     for _ in range(8):  # نتيجة الاستيراد أعلى الصفحة؛ ارجع للأعلى قبل البحث
