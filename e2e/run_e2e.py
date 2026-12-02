@@ -416,13 +416,18 @@ def main():
         return
     check("عُرفت العناوين العربية تلقائياً (لا اقتراح ترتيب افتراضي)", wait_for("عُرفت الأعمدة من العناوين", 15) is not None)
     check("أُبلغ عن الصفوف المعيبة بدل إسقاطها بصمت", wait_for("أسطر مستبعدة", 25) is not None)
-    print("--- قبل ضغط الاستيراد:", labels(dump())[:60], flush=True)
-    tapped_import = tap_safe("استيراد 5 سطر", exact=True)
-    time.sleep(2)
-    print("--- بعد ضغط الاستيراد (ضُغط=%s):" % tapped_import, labels(dump())[:60], flush=True)
-    for _ in range(8):  # نتيجة الاستيراد أعلى الصفحة؛ ارجع للأعلى قبل البحث
-        swipe(up=False)
-    imported = wait_for("تم الاستيراد", 30) is not None
+    imported = False
+    for attempt in range(4):
+        root = dump()
+        btn = find(root, "استيراد 5 سطر", exact=True)
+        print(f"--- محاولة الاستيراد {attempt}: الزر={'نعم ' + btn.attrib['bounds'] + ' enabled=' + btn.attrib.get('enabled', '?') if btn is not None else 'لا'}", flush=True)
+        tap_safe("استيراد 5 سطر", exact=True)
+        time.sleep(3)
+        for _ in range(8):  # نتيجة الاستيراد أعلى الصفحة؛ ارجع للأعلى قبل البحث
+            swipe(up=False)
+        if find(dump(), "تم الاستيراد") is not None:
+            imported = True
+            break
     check("تم الاستيراد", imported)
     if not imported:
         print("--- تشخيص بعد فشل الاستيراد:", flush=True)
