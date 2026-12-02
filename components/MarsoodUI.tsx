@@ -9,7 +9,7 @@ export function Screen({ children, scroll = true }: PropsWithChildren<{ scroll?:
   const { gutter, maxWidth } = useLayout();
   const page = { paddingHorizontal: gutter, maxWidth };
   return (
-    <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
       {scroll ? (
         <ScrollView contentContainerStyle={[styles.page, page]} keyboardShouldPersistTaps="handled">
           {children}
