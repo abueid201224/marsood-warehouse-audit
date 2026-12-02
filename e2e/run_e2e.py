@@ -357,8 +357,14 @@ def main():
         return
     check("عُرفت العناوين العربية تلقائياً (لا اقتراح ترتيب افتراضي)", wait_for("عُرفت الأعمدة من العناوين", 15) is not None)
     check("أُبلغ عن الصفوف المعيبة بدل إسقاطها بصمت", wait_for("أسطر مستبعدة", 25) is not None)
-    tap_text("استيراد 5 سطر", 30)
-    check("تم الاستيراد", wait_for("تم الاستيراد", 30) is not None)
+    print("--- قبل ضغط الاستيراد:", labels(dump())[:60], flush=True)
+    tapped_import = tap_text("استيراد 5 سطر", 30, exact=True)
+    time.sleep(2)
+    print("--- بعد ضغط الاستيراد (ضُغط=%s):" % tapped_import, labels(dump())[:60], flush=True)
+    imported = wait_for("تم الاستيراد", 30) is not None
+    check("تم الاستيراد", imported)
+    if not imported:
+        return
     tap_text("بدء المسح", 20)
     check("الرجوع إلى تبويب التدقيق بعد الاستيراد", wait_for("امسح رقم الطلب", 25) is not None)
 
