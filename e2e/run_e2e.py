@@ -371,9 +371,9 @@ def main():
         for ln in diag.splitlines():
             if "mResumedActivity" in ln or "topResumedActivity" in ln:
                 print("   ", ln.strip(), flush=True)
-        lg = adb("logcat", "-d", "-t", "400")
+        lg = adb("logcat", "-d", "-t", "4000")
         for ln in lg.splitlines():
-            if any(k in ln for k in ("FATAL", "ReactNativeJS", "ActivityManager", "died", "Process ", "marsood")):
+            if any(k in ln for k in ("FATAL", "ReactNativeJS", "Fatal signal", "am_kill", "am_proc_died", "Force finishing", "ANR", "space.manus", "Killing", "crash", "Exception")):
                 print("   LOG", ln.strip()[:240], flush=True)
         return
     tap_text("بدء المسح", 20)
