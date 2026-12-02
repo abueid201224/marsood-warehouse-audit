@@ -366,6 +366,15 @@ def main():
     imported = wait_for("تم الاستيراد", 30) is not None
     check("تم الاستيراد", imported)
     if not imported:
+        print("--- تشخيص بعد فشل الاستيراد:", flush=True)
+        diag = adb("shell", "dumpsys", "activity", "activities")
+        for ln in diag.splitlines():
+            if "mResumedActivity" in ln or "topResumedActivity" in ln:
+                print("   ", ln.strip(), flush=True)
+        lg = adb("logcat", "-d", "-t", "400")
+        for ln in lg.splitlines():
+            if any(k in ln for k in ("FATAL", "ReactNativeJS", "ActivityManager", "died", "Process ", "marsood")):
+                print("   LOG", ln.strip()[:240], flush=True)
         return
     tap_text("بدء المسح", 20)
     check("الرجوع إلى تبويب التدقيق بعد الاستيراد", wait_for("امسح رقم الطلب", 25) is not None)
