@@ -361,6 +361,8 @@ def main():
     tapped_import = tap_text("استيراد 5 سطر", 30, exact=True)
     time.sleep(2)
     print("--- بعد ضغط الاستيراد (ضُغط=%s):" % tapped_import, labels(dump())[:60], flush=True)
+    for _ in range(8):  # نتيجة الاستيراد أعلى الصفحة؛ ارجع للأعلى قبل البحث
+        swipe(up=False)
     imported = wait_for("تم الاستيراد", 30) is not None
     check("تم الاستيراد", imported)
     if not imported:
