@@ -425,7 +425,9 @@ def main():
         time.sleep(3)
         for _ in range(8):  # نتيجة الاستيراد أعلى الصفحة؛ ارجع للأعلى قبل البحث
             swipe(up=False)
-        if find(dump(), "تم الاستيراد") is not None:
+        top_root = dump()
+        print("    أعلى الصفحة:", [l[:40] for l in labels(top_root)[:14]], "| بعد التمرير للأعلى", flush=True)
+        if find(top_root, "تم الاستيراد") is not None:
             imported = True
             break
     check("تم الاستيراد", imported)
