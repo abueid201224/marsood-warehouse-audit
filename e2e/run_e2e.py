@@ -129,10 +129,33 @@ def tap_tab(name, expect, attempts=4):
     return False
 
 
+_diag_done = []
+
+
+def diagnose_foreground():
+    """عند أول فشل: هل التطبيق ما زال في الواجهة؟ وإن لا، لماذا خرج (انهيار/إنهاء)."""
+    act = adb("shell", "dumpsys", "activity", "activities")
+    for ln in act.splitlines():
+        if "topResumedActivity" in ln:
+            print("   [تشخيص] الواجهة الحالية:", ln.strip()[:200], flush=True)
+    lg = adb("logcat", "-d", "-t", "6000")
+    keys = ("FATAL", "Fatal signal", "am_kill", "am_proc_died", "Force finishing", "ANR in", "Process " + PKG, "Killing", "finish")
+    shown = 0
+    for ln in lg.splitlines():
+        if PKG in ln and any(k in ln for k in keys) or any(k in ln for k in ("FATAL EXCEPTION", "Fatal signal", "ANR in")):
+            print("   [تشخيص] LOG", ln.strip()[:260], flush=True)
+            shown += 1
+            if shown > 25:
+                break
+
+
 def check(name, ok, extra=""):
     print(("PASS  " if ok else "FAIL  ") + name + (f"  [{extra}]" if extra else ""), flush=True)
     if not ok:
         failures.append(name)
+        if not _diag_done:
+            _diag_done.append(1)
+            diagnose_foreground()
 
 
 def scan(code, terminator="enter", wait=1.2):
@@ -215,6 +238,11 @@ def hide_keyboard():
     if ime_shown():
         adb("shell", "input", "keyevent", "4")
         time.sleep(1)
+        top = "".join(l for l in adb("shell", "dumpsys", "activity", "activities").splitlines() if "topResumedActivity" in l)
+        if PKG not in top:
+            print("   [تحذير] زر الرجوع أخرج التطبيق من الواجهة:", top.strip()[:160], "— إعادة تشغيله", flush=True)
+            adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
+            time.sleep(4)
 
 
 def edit_texts():
