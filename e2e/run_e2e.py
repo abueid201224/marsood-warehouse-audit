@@ -472,7 +472,7 @@ def main():
     for _ in range(6):
         swipe(up=False)
     check("حفظ الإعدادات", wait_for("تم الحفظ", 15) is not None)
-    tap_text("اختبار الاتصال", 40)
+    tap_safe("اختبار الاتصال", exact=True)
     time.sleep(3)
     for _ in range(6):
         swipe(up=False)
@@ -498,7 +498,7 @@ def main():
     check("كود أطول من 10 خانات ليس صنفاً", wait_for("رقم الطلب غير موجود", 15) is not None)
     scan("1002")
     root = dump()
-    check("الفاتورة اكتملت 100%", find(root, "100%") is not None)
+    check("الفاتورة اكتملت 100%", wait_for("100%", 15) is not None)
     tap_text("إنهاء الفاتورة", 15)
     check("إقفال الفاتورة", wait_for("أُنهيت الفاتورة", 15) is not None)
     deadline = time.time() + 40
@@ -543,8 +543,8 @@ def main():
     tap_text("زيادة 2002", 45)
     time.sleep(1)
     check("الفاتورة اكتملت بعد زيادة الكمية يدوياً", wait_for("3 من 3 وحدة", 45) is not None)
-    tap_text("النقص", 15)
-    check("فلتر النقص لا يعرض أصنافاً ناقصة", wait_for("لا توجد أصناف ناقصة", 15) is not None)
+    tap_text("المتبقي (", 15)
+    check("فلتر النقص لا يعرض أصنافاً ناقصة", wait_for("لا توجد أصناف متبقية", 15) is not None)
     tap_text("الأخطاء", 15)
     check("فلتر الأخطاء", wait_for("لا توجد أخطاء تجهيز على هذه الفاتورة", 15) is not None)
     scan("5550001112223")
@@ -562,11 +562,7 @@ def main():
     # الفاتورة 1 مُعاد فتحها ومكتملة، والفاتورة 2 مكتملة ومرحّلة: نُنهيهما فتنتهي الجلسة
     tap_tab("التدقيق", "امسح رقم الطلب")
     tap_text("إنهاء الفاتورة", 15)
-    check("إقفال الفاتورة الأولى بعد إعادة فتحها", wait_for("أُنهيت الفاتورة", 15) is not None)
-    scan("5550001112224")
-    check("فتح الفاتورة الثانية لإنهائها", wait_for("فُتح الطلب 5550001112224", 15) is not None)
-    tap_text("إنهاء الفاتورة", 15)
-    check("إقفال الفاتورة الثانية", wait_for("أُنهيت الفاتورة", 15) is not None)
+    # آخر فاتورة مفتوحة (الأولى بعد إعادة فتحها): إنهاؤها يُكمل الجلسة فيظهر التنبيه مباشرة
     check("تنبيه اكتمال الجلسة بعد آخر فاتورة", wait_for("اكتملت كل فواتير الجلسة", 20) is not None)
     tap_text("لاحقاً", 10)
     tap_tab("التقارير", "اعتماد التقرير")
@@ -576,7 +572,7 @@ def main():
     else:
         check("حقل اسم المعتمِد", fill_edit("اسم المعتمِد", "Supervisor"))
         tap_text("اعتماد وتوقيع التقرير", 20)
-        tap_text("عرض التفاصيل", 20)
+        tap_safe("عرض التفاصيل", exact=True)
         check("بعد الاعتماد تظهر أخطاء التجهيز", wait_for("أخطاء التجهيز", 25) is not None)
         root = dump()
         check("التقرير يسرد الكود الخاطئ 9999", find(root, "9999") is not None)
