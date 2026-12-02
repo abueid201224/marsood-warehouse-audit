@@ -119,18 +119,28 @@ def tap_text(needle, timeout=40, exact=False):
 
 
 def tap_safe(needle, exact=False, tries=8):
-    """يضغط عنصراً بعد تمريره إلى منطقة آمنة بعيدة عن شريط المهام السفلي في الأجهزة اللوحية."""
-    for _ in range(tries):
+    """يمرّر الصفحة حتى يصير العنصر كاملاً داخل منطقة آمنة (بعيداً عن حافة الشاشة/شريط المهام) ثم يضغطه."""
+    last_cy = None
+    for i in range(tries):
         root = dump()
         node = find(root, needle, exact)
         if node is None:
             swipe(up=True)
             continue
-        height = max(int(v) for v in re.findall(r"\]\[\d+,(\d+)\]", root.find("node").attrib["bounds"])) if root is not None else 2000
-        _, cy = center(node.attrib["bounds"])
-        if cy > height * 0.78:
-            swipe(up=True)
-            continue
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+        height = max(int(v) for v in re.findall(r"\]\[\d+,(\d+)\]", root.find("node").attrib["bounds"]))
+        cy = (y1 + y2) // 2
+        print(f"    tap_safe[{i}] {needle}: bounds={node.attrib['bounds']} H={height}", flush=True)
+        if y2 - y1 >= 40 and y2 < height * 0.9:
+            tap(node)
+            return True
+        # مرّر بمسافة أطول من منتصف الشاشة؛ وإن لم يتحرك العنصر جرّب نقطة بدء مختلفة
+        sx = 1280 if (last_cy == cy) else 600
+        adb("shell", "input", "swipe", str(sx), str(int(height * 0.75)), str(sx), str(int(height * 0.25)), "400")
+        time.sleep(1.0)
+        last_cy = cy
+    node = find(dump(), needle, exact)
+    if node is not None:
         tap(node)
         return True
     return False
