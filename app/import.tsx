@@ -53,8 +53,10 @@ async function readBytes(uri: string): Promise<Uint8Array> {
 
 /** زر مستقل بألوان صريحة وحدّ ظاهر دائماً (لا يعتمد على ألوان الأزرار المشتركة). */
 function ActionButton({ title, icon, onPress, disabled, solid = true, testID }: { title: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; onPress: () => void; disabled?: boolean; solid?: boolean; testID?: string }) {
-  const bg = solid ? "#0B3B4A" : "#FFFFFF";
-  const fg = solid ? "#FFFFFF" : "#0B3B4A";
+  // أخضر مزرقّ هادئ للإجراء الرئيسي (تباين 5.5:1 مع الأبيض)، وخلفية فاتحة بحد وخط داكنَين للثانوي (تباين > 8:1)
+  const bg = solid ? "#0F766E" : "#E6F4F1";
+  const fg = solid ? "#FFFFFF" : "#0A4F49";
+  const border = solid ? "#0B5F58" : "#0F766E";
   return (
     <Pressable
       testID={testID}
@@ -62,7 +64,7 @@ function ActionButton({ title, icon, onPress, disabled, solid = true, testID }: 
       accessibilityLabel={title}
       disabled={disabled}
       onPress={onPress}
-      style={{ alignSelf: "stretch", minHeight: 52, borderRadius: 14, borderWidth: 2, borderColor: "#0B3B4A", backgroundColor: bg, opacity: disabled ? 0.5 : 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 16 }}
+      style={{ alignSelf: "stretch", minHeight: 52, borderRadius: 14, borderWidth: 2, borderColor: border, backgroundColor: bg, opacity: disabled ? 0.5 : 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 16 }}
     >
       <MaterialCommunityIcons name={icon} size={22} color={fg} />
       <Text style={{ color: fg, fontSize: 16, fontWeight: "800", textAlign: "center" }}>{title}</Text>
@@ -345,7 +347,7 @@ export default function ImportScreen() {
             body={`أُضيف ${summary.orders} طلب (${summary.inserted} سطر).${summary.replaced ? ` استُبدل ${summary.replaced} طلب موجود لم تبدأ مراجعته.` : ""}${summary.skippedOrders.length ? ` تُخطي ${summary.skippedOrders.length} طلب بدأت مراجعته: ${summary.skippedOrders.slice(0, 5).join("، ")}${summary.skippedOrders.length > 5 ? "…" : ""}.` : ""}`}
             tone={summary.skippedOrders.length ? "warning" : "success"}
           />
-          <Button title="بدء المسح" icon="barcode-scan" onPress={() => router.replace("/scan")} />
+          <Button title="بدء المسح" icon="barcode-scan" variant="success" onPress={() => router.replace("/scan")} />
           <Button title="استيراد ملف آخر" icon="file-upload-outline" variant="outline" onPress={reset} />
         </Card>
       ) : null}
@@ -448,7 +450,7 @@ export default function ImportScreen() {
                   <ActionButton testID="export-errors" title="حفظ قائمة الأسطر المستبعدة (CSV)" icon="file-delimited-outline" solid={false} onPress={() => void saveErrors(parsed.errors)} />
                 </View>
               ) : null}
-              <Button title={busy ? "جارٍ الحفظ…" : `استيراد ${parsed.rows.length} سطر`} icon="database-import-outline" onPress={doImport} disabled={busy || !engine || parsed.rows.length === 0 || missingRequired.length > 0} />
+              <Button title={busy ? "جارٍ الحفظ…" : `استيراد ${parsed.rows.length} سطر`} icon="database-import-outline" variant="success" onPress={doImport} disabled={busy || !engine || parsed.rows.length === 0 || missingRequired.length > 0} />
             </Card>
           ) : null}
         </>
