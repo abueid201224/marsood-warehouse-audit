@@ -99,6 +99,7 @@ export default function InvoicesScreen() {
   const header = (
     <View style={styles.headerBlock}>
       <Header title="الفواتير" subtitle="الفواتير المستخلصة من الجدول مع نسبة تقدم كل فاتورة" />
+      <Notice title="فتح الفاتورة يدوياً" body="إن تعذّر مسح باركود الطلب: ابحث برقم الطلب أو الفاتورة ثم اضغط على بطاقة الفاتورة لفتحها والمسح عليها مباشرة." tone="info" icon="gesture-tap" />
       {error || message ? <Notice title="يلزم الانتباه" body={error || message} tone="danger" /> : null}
       <TextInput
         value={search}

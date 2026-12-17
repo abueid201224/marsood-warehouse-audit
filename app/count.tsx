@@ -5,9 +5,15 @@ import { Button, Card, EmptyState, Header, Notice, Screen, SectionTitle } from "
 import { ScannerInput } from "@/components/ScannerInput";
 import type { CountLine, CountMode, CountTotal } from "@/lib/core/engine";
 import { codeKey } from "@/lib/core/codes";
-import { useEngine } from "@/lib/core/hooks";
+import * as DocumentPicker from "expo-document-picker";
+import * as XLSX from "xlsx";
+import { useEngine, usePermissions } from "@/lib/core/hooks";
+import { COUNT_IMPORT_FORMATS, gridFromFile, parseCountGrid, type CountImportResult } from "@/lib/core/countImport";
+import { deniedMessage } from "@/lib/core/permissions";
+import { ensureStorageAccess } from "@/lib/access";
+import { readBytes } from "@/lib/io/readBytes";
 import { asUnit, breakdown, compose, describeComposite, findRule, fromPieces, loadRules, parseScope, type PackRule, type PackScope } from "@/lib/core/packaging";
-import { saveTextFile } from "@/lib/export/files";
+import { exportCountXlsx, saveTextFile } from "@/lib/export/files";
 import { palette } from "@/lib/palette";
 
 /** شاشة الاستلام والجرد: الكمية تُدخل «كرتون + علبة + حبة» ويحوّلها محرك التعبئة إلى حبات ووحدة رئيسية. (الفواتير والمرتجع لا تستخدمه.) */
@@ -15,6 +21,9 @@ const intOf = (text: string) => (/^\d{1,7}$/.test(text.trim()) ? Number(text.tri
 
 export default function CountScreen() {
   const { engine } = useEngine();
+  const { allowed } = usePermissions(engine);
+  const [imp, setImp] = useState<{ name: string; result: CountImportResult } | null>(null);
+  const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<CountMode>("receive");
   const [rules, setRules] = useState<PackRule[]>([]);
   const [scope, setScope] = useState<PackScope | null>(null);
@@ -106,6 +115,65 @@ export default function CountScreen() {
     }
   }
 
+  async function chooseImport() {
+    if (!engine) return;
+    if (!allowed("count-import")) return setError(deniedMessage("count-import"));
+    setError("");
+    setNote("");
+    setBusy(true);
+    try {
+      await ensureStorageAccess().catch(() => undefined);
+      const picked = await DocumentPicker.getDocumentAsync({ type: "*/*", copyToCacheDirectory: true, multiple: false });
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const asset = picked.assets[0];
+      if (asset.size && asset.size > 25 * 1024 * 1024) return setError("حجم الملف أكبر من 25 ميغابايت.");
+      const bytes = await readBytes(asset.uri);
+      const { grid, format } = gridFromFile(XLSX, bytes, asset.name);
+      const result = parseCountGrid(grid, rules, scope, format);
+      setImp({ name: asset.name, result });
+      if (result.lines.length === 0) setError(result.errors[0]?.message ? `لا أسطر صالحة. أول خطأ: ${result.errors[0].message}` : "لا أسطر صالحة في الملف.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر قراءة الملف.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmImport() {
+    if (!engine || !imp) return;
+    setBusy(true);
+    try {
+      const lines = imp.result.lines.map((l) => {
+        const r = findRule(l.itemCode, rules, scope);
+        const unit = r?.mainUnit ?? "EH";
+        return { itemCode: l.itemCode, cartons: l.cartons, boxes: l.boxes, loose: l.loose, pieces: l.pieces, mainUnit: unit, mainQty: fromPieces(l.pieces, unit, r), ruleName: l.ruleName };
+      });
+      const n = await engine.addCountLines(mode, lines, imp.name);
+      setNote(`استُورد ${n} سطر ${mode === "receive" ? "استلام" : "جرد"} من «${imp.name}».`);
+      setImp(null);
+      reload();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر الاستيراد.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportXlsx() {
+    if (!engine) return;
+    try {
+      const rows = totals.map((t) => {
+        const r = findRule(t.item_code, rules, scope);
+        const unit = r?.mainUnit ?? asUnit(t.main_unit);
+        return [t.item_code, t.pieces, r ? describeComposite(breakdown(t.pieces, r)) : `${t.pieces} حبة`, unit, fromPieces(t.pieces, unit, r)] as Array<string | number>;
+      });
+      const name = await exportCountXlsx(engine, mode === "receive" ? "marsood-receiving" : "marsood-stocktake", mode === "receive" ? "الاستلام" : "الجرد", rows);
+      setNote(`حُفظ الملف ${name}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر الحفظ.");
+    }
+  }
+
   function remove(line: CountLine) {
     Alert.alert("حذف السطر", `حذف ${line.item_code} (${line.pieces} حبة)؟`, [
       { text: "إلغاء", style: "cancel" },
@@ -141,6 +209,19 @@ export default function CountScreen() {
       </Card>
 
       <Card>
+        <SectionTitle title="استيراد من ملف" hint={`الصيغ: ${COUNT_IMPORT_FORMATS}`} />
+        <Text style={styles.label}>أعمدة الملف: كود الصنف + الكمية (حبات)، أو كرتون / علبة / حبة (تُحوَّل بقواعد التعبئة).</Text>
+        <Button title={mode === "receive" ? "استيراد ملف استلام" : "استيراد ملف جرد"} icon="file-upload-outline" variant="outline" onPress={() => void chooseImport()} disabled={!engine || busy || !allowed("count-import")} />
+        {imp ? (
+          <>
+            <Notice tone={imp.result.errors.length ? "warning" : "success"} title={`معاينة «${imp.name}» (${imp.result.format})`} body={`${imp.result.lines.length} سطر صالح من ${imp.result.totalRows}${imp.result.errors.length ? ` — ${imp.result.errors.length} سطر مرفوض: ${imp.result.errors.slice(0, 3).map((e) => `سطر ${e.sourceRow}: ${e.message}`).join("؛ ")}` : ""}.`} />
+            <Button title={`تأكيد استيراد ${imp.result.lines.length} سطر`} icon="check" variant="success" onPress={() => void confirmImport()} disabled={busy || imp.result.lines.length === 0} />
+            <Button title="إلغاء المعاينة" icon="close" variant="outline" onPress={() => setImp(null)} />
+          </>
+        ) : null}
+      </Card>
+
+      <Card>
         <SectionTitle title="إجمالي الأصناف" hint={`${totals.length} صنف`} />
         {totals.length === 0 ? <EmptyState icon="package-variant" title="لا توجد عمليات" body="امسح صنفاً وسجّل كميته." /> : totals.map((t) => {
           const r = findRule(t.item_code, rules, scope);
@@ -154,6 +235,7 @@ export default function CountScreen() {
           );
         })}
         <Button title="تصدير CSV" icon="file-delimited-outline" variant="outline" onPress={exportCsv} disabled={totals.length === 0} />
+        <Button title="تصدير Excel" icon="file-excel-outline" variant="outline" onPress={exportXlsx} disabled={totals.length === 0} />
       </Card>
 
       <Card>

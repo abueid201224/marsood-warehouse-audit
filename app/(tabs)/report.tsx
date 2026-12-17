@@ -5,7 +5,7 @@ import * as Print from "expo-print";
 import { Button, Card, EmptyState, Header, Metric, Notice, ProgressBar, Screen, SectionTitle } from "@/components/MarsoodUI";
 import type { ErrorReport, SessionStatus } from "@/lib/core/engine";
 import { formatDateTime } from "@/lib/core/format";
-import { useEngine } from "@/lib/core/hooks";
+import { useEngine, usePermissions } from "@/lib/core/hooks";
 import { buildReportHtml, reportToText } from "@/lib/core/report";
 import { PRINT_KIND_LABELS, PRINT_STATUS_LABELS } from "@/lib/core/format";
 import { exportLabel, exportReport, exportStatusReport, pickExportFolder, type ExportKind } from "@/lib/export/files";
@@ -13,6 +13,8 @@ import { palette } from "@/lib/palette";
 
 export default function ReportScreen() {
   const { engine, error } = useEngine();
+  const { allowed } = usePermissions(engine);
+  const canApprove = allowed("approve-session");
   const [report, setReport] = useState<ErrorReport | null>(null);
   const [message, setMessage] = useState("");
   const [details, setDetails] = useState(false);
@@ -136,12 +138,12 @@ export default function ReportScreen() {
             {report.approval ? (
               <>
                 <Notice title="تقرير معتمد" body={`اعتُمد بواسطة ${report.approval.name} في ${formatDateTime(report.approval.at)}.`} tone="success" />
-                {sessionState?.status === "active" ? <Button title="إنهاء الجلسة" icon="flag-checkered" variant="danger" onPress={() => void endSession()} /> : sessionState?.status === "ended" ? <Notice title="الجلسة منتهية" body="التقارير للاطلاع والتصدير. تبدأ جلسة جديدة من تبويب التدقيق." tone="info" /> : null}
+                {sessionState?.status === "active" ? <Button title="إنهاء الجلسة" icon="flag-checkered" variant="danger" onPress={() => void endSession()} disabled={!canApprove} /> : sessionState?.status === "ended" ? <Notice title="الجلسة منتهية" body="التقارير للاطلاع والتصدير. تبدأ جلسة جديدة من تبويب التدقيق." tone="info" /> : null}
               </>
             ) : report.stats.remaining > 0 ? (
               <Notice title="لم تنتهِ الجلسة" body={`متبقٍ ${report.stats.remaining} فاتورة؛ يُفتح الاعتماد بعد انتهاء جميعها.`} tone="info" />
             ) : (
-              <>
+              !canApprove ? <Notice title="الاعتماد للمشرف" body="اعتماد التقرير وإنهاء الجلسة من صلاحيات المشرف (فصل المهام)." tone="info" icon="lock-outline" /> : <>
                 <TextInput value={approver} onChangeText={setApprover} placeholder="اسم المعتمِد" accessibilityLabel="اسم المعتمِد" placeholderTextColor={palette.muted} style={styles.input} />
                 <Button title="اعتماد وتوقيع التقرير" icon="draw" variant="success" onPress={() => void approve()} disabled={!approver.trim()} />
               </>

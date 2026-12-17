@@ -17,7 +17,7 @@ import { Alert, Modal } from "react-native";
 import { type InvoiceView, type ItemRow, type ScanKind, type ScanResult, type SessionStatus, type SessionTotals, type Stats } from "@/lib/core/engine";
 import { codeKey } from "@/lib/core/codes";
 import { STATUS_LABELS, formatClock } from "@/lib/core/format";
-import { useEngine } from "@/lib/core/hooks";
+import { useEngine, usePermissions } from "@/lib/core/hooks";
 import { palette } from "@/lib/palette";
 import { useLayout } from "@/lib/layout";
 import { usePrintSummary } from "@/lib/print/hooks";
@@ -82,6 +82,9 @@ const KIND_COLOR: Record<ScanKind, string> = { ok: palette.tealDeep, over: palet
 
 export default function ScanScreen() {
   const { engine, error } = useEngine();
+  const { allowed } = usePermissions(engine);
+  const canImport = allowed("import-invoices");
+  const canApprove = allowed("approve-session");
   const { isWide } = useLayout();
   const [focused, setFocused] = useState(false);
   const [view, setView] = useState<View_ | null>(null);
@@ -373,10 +376,11 @@ export default function ScanScreen() {
       <Header title="التدقيق" subtitle="امسح رقم الطلب من البوليصة ثم أصناف الفاتورة" />
       <Card>
         <View style={styles.sessionActions}>
-          <View style={{ flex: 1, minWidth: 150 }}><Button title="مزامنة" icon="sync" variant="secondary" onPress={() => router.push({ pathname: "/import", params: { mode: "sync" } } as never)} /></View>
-          <View style={{ flex: 1, minWidth: 150 }}><Button title="استيراد ملف جديد" icon="file-upload-outline" variant="outline" onPress={() => router.push({ pathname: "/import", params: { mode: "file" } } as never)} /></View>
-          <View style={{ flex: 1, minWidth: 150 }}><Button title="إنهاء الجلسة" icon="flag-checkered" variant="danger" disabled={!sessionComplete || !session?.approved} onPress={() => void endSession()} /></View>
+          <View style={{ flex: 1, minWidth: 150 }}><Button title="مزامنة" icon="sync" variant="secondary" disabled={!canImport} onPress={() => router.push({ pathname: "/import", params: { mode: "sync" } } as never)} /></View>
+          <View style={{ flex: 1, minWidth: 150 }}><Button title="استيراد ملف جديد" icon="file-upload-outline" variant="outline" disabled={!canImport} onPress={() => router.push({ pathname: "/import", params: { mode: "file" } } as never)} /></View>
+          <View style={{ flex: 1, minWidth: 150 }}><Button title="إنهاء الجلسة" icon="flag-checkered" variant="danger" disabled={!canApprove || !sessionComplete || !session?.approved} onPress={() => void endSession()} /></View>
         </View>
+        {!canImport ? <Text style={styles.sessionHint}>الاستيراد والمزامنة وإنهاء الجلسة من صلاحيات المشرف؛ المسح وإنهاء الفواتير متاحان لك.</Text> : null}
         {sessionComplete && !session?.approved ? <Text style={styles.sessionHint}>انتهت كل الفواتير: اعتمد التقرير من تبويب التقارير لتفعيل «إنهاء الجلسة».</Text> : null}
         {!sessionComplete ? <Text style={styles.sessionHint}>«إنهاء الجلسة» يُفعَّل بعد انتهاء آخر فاتورة واعتماد التقرير.</Text> : null}
       </Card>

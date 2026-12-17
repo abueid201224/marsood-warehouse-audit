@@ -121,3 +121,21 @@ export async function saveTextFile(engine: AuditEngine, prefix: string, text: st
   await engine.recordEvent("export", `${base}.txt`, "سجل الأعطال");
   return `${base}.txt`;
 }
+
+/** تصدير إجماليات الاستلام/الجرد كملف Excel (ورقة واحدة، RTL). */
+export async function exportCountXlsx(engine: AuditEngine, base: string, sheetName: string, rows: Array<Array<string | number>>): Promise<string> {
+  const folder = await resolveExportFolder(engine);
+  if (!folder) throw new Error("لم يُختر مجلد للحفظ.");
+  const XLSX = await import("xlsx");
+  const { bytesToBase64 } = await import("@/lib/core/base64");
+  const ws = XLSX.utils.aoa_to_sheet([["الصنف", "إجمالي الحبات", "التفصيل", "الوحدة الرئيسية", "الكمية بالوحدة الرئيسية"], ...rows]);
+  ws["!cols"] = [{ wch: 16 }, { wch: 14 }, { wch: 30 }, { wch: 16 }, { wch: 22 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  wb.Workbook = { Views: [{ RTL: true }] };
+  const bytes = new Uint8Array(XLSX.write(wb, { bookType: "xlsx", type: "array" }) as ArrayBuffer);
+  const name = `${base}-${stamp()}`;
+  await writeFile(folder, name, "xlsx", { base64: bytesToBase64(bytes) });
+  await engine.recordEvent("export", `${name}.xlsx`, "إجماليات الاستلام/الجرد");
+  return `${name}.xlsx`;
+}

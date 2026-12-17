@@ -1,20 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
-import * as LegacyFileSystem from "expo-file-system/legacy";
-import { File } from "expo-file-system";
 import * as XLSX from "xlsx";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Button, Card, Header, Notice, Screen, SectionTitle } from "@/components/MarsoodUI";
-import { base64ToBytes } from "@/lib/core/base64";
 import { codeKey } from "@/lib/core/codes";
 import type { ImportSummary } from "@/lib/core/engine";
-import { useEngine } from "@/lib/core/hooks";
+import { useEngine, usePermissions } from "@/lib/core/hooks";
+import { deniedMessage } from "@/lib/core/permissions";
 import { FIELD_LABELS, FIELD_ORDER, inspectWorkbook, mapRows, type ColumnMap, type FieldKey, type SheetPreview } from "@/lib/core/importer";
 import { palette } from "@/lib/palette";
 import { SourceSheet } from "@/components/SourceSheet";
 import { ensureStorageAccess } from "@/lib/access";
+import { readBytes } from "@/lib/io/readBytes";
 import { exportImportErrors, exportStatusReport } from "@/lib/export/files";
 import { runBackup } from "@/lib/backup/files";
 import { buildStatusReport, type StatusReport } from "@/lib/core/statusReport";
@@ -23,35 +22,6 @@ import { addProcessed, parseProcessed, pickNewestUnprocessed, syncSignature, typ
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const REQUIRED: FieldKey[] = ["order", "item", "qty"];
-
-/** يقرأ الملف بأكثر من طريقة لأن سلوك مسارات Android (content:// و file://) يختلف بين الأجهزة. */
-async function readBytes(uri: string): Promise<Uint8Array> {
-  const failures: string[] = [];
-  try {
-    const base64 = await LegacyFileSystem.readAsStringAsync(uri, { encoding: LegacyFileSystem.EncodingType.Base64 });
-    const bytes = base64ToBytes(base64);
-    if (bytes.byteLength > 0) return bytes;
-    failures.push("القراءة الأولى أعادت ملفاً فارغاً");
-  } catch (cause) {
-    failures.push(cause instanceof Error ? cause.message : String(cause));
-  }
-  try {
-    const buffer = await new File(uri).arrayBuffer();
-    if (buffer.byteLength > 0) return new Uint8Array(buffer);
-    failures.push("القراءة الثانية أعادت ملفاً فارغاً");
-  } catch (cause) {
-    failures.push(cause instanceof Error ? cause.message : String(cause));
-  }
-  try {
-    const response = await fetch(uri);
-    const buffer = await response.arrayBuffer();
-    if (buffer.byteLength > 0) return new Uint8Array(buffer);
-    failures.push("القراءة الثالثة أعادت ملفاً فارغاً");
-  } catch (cause) {
-    failures.push(cause instanceof Error ? cause.message : String(cause));
-  }
-  throw new Error(`تعذرت قراءة الملف من الجهاز. (${failures.join(" | ")})`);
-}
 
 /** زر مستقل بألوان صريحة وحدّ ظاهر دائماً (لا يعتمد على ألوان الأزرار المشتركة). */
 function ActionButton({ title, icon, onPress, disabled, solid = true, testID }: { title: string; icon: keyof typeof MaterialCommunityIcons.glyphMap; onPress: () => void; disabled?: boolean; solid?: boolean; testID?: string }) {
@@ -117,6 +87,8 @@ export default function ImportScreen() {
   const autoRan = useRef(false);
   const [ready, setReady] = useState(false);
   const { engine, error: engineError } = useEngine();
+  const { allowed } = usePermissions(engine);
+  const canImport = allowed("import-invoices");
   const [busy, setBusy] = useState(false);
   const [replacePrompt, setReplacePrompt] = useState<StatusReport | null>(null);
   const [error, setError] = useState("");
@@ -371,6 +343,16 @@ export default function ImportScreen() {
   }
 
   const missingRequired = map ? REQUIRED.filter((key) => map[key] === null) : [];
+
+  if (!canImport) {
+    return (
+      <Screen>
+        <Header title="استيراد جدول الفواتير" subtitle="صلاحية المشرف" />
+        <Notice title="غير مصرّح" body={`${deniedMessage("import-invoices")} اطلب من المشرف استيراد الملف، أو سجّل الدخول بحساب مشرف.`} tone="warning" icon="lock-outline" />
+        <Button title="رجوع" icon="arrow-right" variant="outline" onPress={() => router.back()} />
+      </Screen>
+    );
+  }
 
   return (
     <Screen>

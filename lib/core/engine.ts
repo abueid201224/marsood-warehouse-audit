@@ -70,7 +70,7 @@ export class AuditEngine {
   importRows(rows: ImportRow[], fileName: string, options: { replace?: boolean } = {}): Promise<ImportSummary> {
     return this.enqueue(() =>
       this.tx(async () => {
-        await this.requireSession(options.replace ? "supervisor" : undefined);
+        await this.requireSession("supervisor");
         const at = this.now();
         if (options.replace) {
           const [old] = await this.db.all<{ orders: number; untouched: number }>(
@@ -189,7 +189,7 @@ export class AuditEngine {
   endSession(): Promise<SessionStatus> {
     return this.enqueue(() =>
       this.tx(async () => {
-        await this.requireSession();
+        await this.requireSession("supervisor");
         const current = await this.readSessionStatus();
         if (current.status !== "active") throw new Error("لا توجد جلسة نشطة.");
         const stats = await this.readStats();
@@ -650,6 +650,33 @@ export class AuditEngine {
     );
   }
 
+  /** إضافة أسطر استلام/جرد مستوردة من ملف دفعة واحدة (معاملة واحدة: إما كلها أو لا شيء). */
+  addCountLines(mode: CountMode, lines: Array<{ itemCode: string; cartons: number; boxes: number; loose: number; pieces: number; mainUnit: string; mainQty: number; ruleName: string | null }>, fileName: string): Promise<number> {
+    return this.enqueue(() =>
+      this.tx(async () => {
+        await this.requireSession();
+        if (mode !== "receive" && mode !== "count") throw new Error("نوع العملية غير معروف.");
+        if (lines.length === 0) throw new Error("لا توجد أسطر صالحة للاستيراد.");
+        const operator = this.session?.name ?? (await this.readSetting("operator"));
+        const at = this.now();
+        for (const input of lines) {
+          const code = codeKey(input.itemCode);
+          if (!code) throw new Error("كود الصنف فارغ.");
+          for (const n of [input.cartons, input.boxes, input.loose, input.pieces]) {
+            if (!Number.isInteger(n) || n < 0) throw new Error("الكميات أعداد صحيحة غير سالبة.");
+          }
+          if (input.pieces === 0) throw new Error("الكمية صفر.");
+          await this.db.run(
+            "INSERT INTO count_lines (mode, item_code, cartons, boxes, loose, pieces, main_unit, main_qty, rule_name, operator, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            [mode, code, input.cartons, input.boxes, input.loose, input.pieces, input.mainUnit, input.mainQty, input.ruleName, operator, at],
+          );
+        }
+        await this.audit("count-import", fileName, `${mode === "receive" ? "استلام" : "جرد"}: ${lines.length} سطر`);
+        return lines.length;
+      }),
+    );
+  }
+
   listCountLines(mode: CountMode, limit = 100): Promise<CountLine[]> {
     return this.enqueue(() => this.db.all<CountLine>("SELECT * FROM count_lines WHERE mode = ? ORDER BY id DESC LIMIT ?", [mode, limit]));
   }
@@ -741,7 +768,7 @@ export class AuditEngine {
   approveSession(name: string): Promise<SessionApproval> {
     return this.enqueue(() =>
       this.tx(async () => {
-        await this.requireSession();
+        await this.requireSession("supervisor");
         const approver = name.trim();
         if (!approver) throw new Error("اكتب اسم المعتمِد.");
         const stats = await this.readStats();
