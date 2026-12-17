@@ -309,8 +309,23 @@ def edit_texts():
     return sorted(nodes, key=lambda n: int(re.findall(r"\d+", n.attrib["bounds"])[1]))
 
 
+def seek(needle, exact=True):
+    """يبحث عن العنصر بالتمرير للأعلى ثم للأسفل (قد يكون خارج حدود الشاشة في أي اتجاه)."""
+    if find(dump(), needle, exact) is not None:
+        return True
+    for _ in range(6):
+        swipe(up=False)
+        if find(dump(), needle, exact) is not None:
+            return True
+    for _ in range(14):
+        swipe(up=True)
+        if find(dump(), needle, exact) is not None:
+            return True
+    return False
+
+
 def fill_edit(hint, value):
-    node = wait_for(hint, 25, exact=True)
+    node = wait_for(hint, 25, exact=True) if seek(hint, True) else None
     if node is None:
         return False
     tap(node)
