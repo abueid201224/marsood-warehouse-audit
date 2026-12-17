@@ -504,14 +504,14 @@ def main():
     check("مسح أكثر من الكمية = تجهيز زائد", wait_for("تجهيز زائد", 15) is not None)
     scan("12345678901")  # أطول من 10 خانات ولا يطابق طلباً
     check("كود أطول من 10 خانات ليس صنفاً", wait_for("رقم الطلب غير موجود", 15) is not None)
-    root = dump()
-    check("فاتورة ناقصة: يظهر «ترحيل للاستكمال»", find(root, "ترحيل للاستكمال", exact=True) is not None)
+    check("فاتورة ناقصة: يظهر «ترحيل للاستكمال»", wait_for("ترحيل للاستكمال", 20, exact=True) is not None)
+    root = dump()  # بعد التمرير إلى منطقة الأزرار: الزران متجاوران
     check("فاتورة ناقصة: لا يظهر «إنهاء الفاتورة»", find(root, "إنهاء الفاتورة", exact=True) is None)
     scan("1002")
     root = dump()
     check("الفاتورة اكتملت 100%", wait_for("100%", 15) is not None)
+    check("فاتورة مكتملة: يظهر «إنهاء الفاتورة»", wait_for("إنهاء الفاتورة", 20, exact=True) is not None)
     root = dump()
-    check("فاتورة مكتملة: يظهر «إنهاء الفاتورة»", find(root, "إنهاء الفاتورة", exact=True) is not None)
     check("فاتورة مكتملة: يختفي «ترحيل للاستكمال»", find(root, "ترحيل للاستكمال", exact=True) is None)
     tap_text("إنهاء الفاتورة", 15)
     check("إقفال الفاتورة", wait_for("أُنهيت الفاتورة", 15) is not None)
