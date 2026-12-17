@@ -146,6 +146,23 @@ def tap_safe(needle, exact=False, tries=8):
     return False
 
 
+def reveal(needle, exact=False, tries=8):
+    """يمرّر الصفحة حتى يصير العنصر داخل منطقة آمنة من الشاشة دون الضغط عليه (ليظهر ما حوله أيضاً)."""
+    for _ in range(tries):
+        root = dump()
+        node = find(root, needle, exact)
+        if node is None:
+            swipe(up=True)
+            continue
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.attrib["bounds"]))
+        height = max(int(v) for v in re.findall(r"\]\[\d+,(\d+)\]", root.find("node").attrib["bounds"]))
+        if y2 < height * 0.7:
+            return node
+        adb("shell", "input", "swipe", "600", str(int(height * 0.7)), "600", str(int(height * 0.3)), "400")
+        time.sleep(1.0)
+    return find(dump(), needle, exact)
+
+
 def tap_tab(name, expect, attempts=4):
     """يضغط زر تبويب سفلي ويتأكد من ظهور محتوى الشاشة المقصودة، مع إعادة المحاولة وطباعة التشخيص."""
     for attempt in range(attempts):
@@ -604,7 +621,7 @@ def main():
     check("لوحة المشرف: سجل الأعطال", wait_for("سجل الأعطال", 25) is not None)
     check("لوحة المشرف: النسخ الاحتياطي", wait_for("نسخ احتياطي الآن", 25) is not None)
     # إضافة مشغّل: PIN ضعيف يُرفض ثم PIN سليم يُقبل
-    check("نموذج إضافة مشغّل ظاهر", wait_for("إضافة مشغّل", 25) is not None)
+    check("نموذج إضافة مشغّل ظاهر", reveal("إضافة مشغّل", exact=True) is not None)
     fill_edit("اسم مشغّل جديد", "Operator2")
     fill_edit("رمز PIN (4–8 أرقام)", "1234")
     tap_safe("إضافة مشغّل", exact=True)
