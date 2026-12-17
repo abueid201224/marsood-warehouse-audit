@@ -377,28 +377,7 @@ def handle_permission_dialog():
     return False
 
 
-def main():
-    print("wm size:", adb("shell", "wm", "size").strip(), "| density:", adb("shell", "wm", "density").strip(), flush=True)
-    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
-    check("شاشة إعداد المشرف تظهر عند أول تشغيل", wait_for("إعداد حساب المشرف", 90) is not None)
-    check("حقل الاسم", fill_edit("الاسم", "Supervisor"))
-    check("حقل PIN", fill_edit("رمز PIN", "7391"))
-    check("حقل تأكيد PIN", fill_edit("تأكيد رمز PIN", "7391"))
-    tap_text("إنشاء الحساب والدخول", 20)
-    node = wait_for("الدخول والحساب", 90)
-    check("التطبيق يفتح وتبويب الدخول والحساب يظهر (قاعدة SQLite تعمل)", node is not None)
-    if node is None:
-        return
-    check("القائمة الجانبية تعرض تبويب التدقيق", find(dump(), "التدقيق") is not None)
-
-    # ---------- بدء الجلسة ثم الاستيراد من تبويب التدقيق ----------
-    check("الانتقال إلى تبويب التدقيق", tap_tab("التدقيق", "بدء الجلسة"))
-    check("زر بدء الجلسة ظاهر", tap_text("بدء الجلسة", 20, exact=True))
-    check("بعد بدء الجلسة يظهر زر استيراد ملف جديد وزر المزامنة", wait_for("استيراد ملف جديد", 20) is not None and find(dump(), "مزامنة") is not None)
-    check("إنهاء الجلسة غير مفعّل قبل الاعتماد", find(dump(), "«إنهاء الجلسة» يُفعَّل بعد انتهاء آخر فاتورة واعتماد التقرير") is not None)
-
-    # ---------- الاستيراد ----------
-    check("زر استيراد ملف جديد ظاهر", tap_text("استيراد ملف جديد", 20, exact=True))
+def pick_sample_and_preview():
     # أندرويد 12 فما دون: تظهر نافذة إذن التخزين؛ ثم يجب أن يفتح المنتقي دائماً
     handle_permission_dialog()
     time.sleep(3)
@@ -422,10 +401,10 @@ def main():
     check("اختيار الملف من منتقي أندرويد", picked)
     ok = wait_for("سطر صالح", 40) is not None
     check("قراءة ملف Excel وعرض المعاينة (3 طلبات / 5 أسطر صالحة)", ok)
-    if not ok:
-        return
-    check("عُرفت العناوين العربية تلقائياً (لا اقتراح ترتيب افتراضي)", wait_for("عُرفت الأعمدة من العناوين", 15) is not None)
-    check("أُبلغ عن الصفوف المعيبة بدل إسقاطها بصمت", wait_for("أسطر مستبعدة", 25) is not None)
+    return ok
+
+
+def press_import():
     imported = False
     for attempt in range(4):
         root = dump()
@@ -440,6 +419,35 @@ def main():
         if find(top_root, "تم الاستيراد") is not None:
             imported = True
             break
+    return imported
+
+def main():
+    print("wm size:", adb("shell", "wm", "size").strip(), "| density:", adb("shell", "wm", "density").strip(), flush=True)
+    adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+    check("شاشة إعداد المشرف تظهر عند أول تشغيل", wait_for("إعداد حساب المشرف", 90) is not None)
+    check("حقل الاسم", fill_edit("الاسم", "Supervisor"))
+    check("حقل PIN", fill_edit("رمز PIN", "7391"))
+    check("حقل تأكيد PIN", fill_edit("تأكيد رمز PIN", "7391"))
+    tap_text("إنشاء الحساب والدخول", 20)
+    node = wait_for("الدخول والحساب", 90)
+    check("التطبيق يفتح وتبويب الدخول والحساب يظهر (قاعدة SQLite تعمل)", node is not None)
+    if node is None:
+        return
+    check("القائمة الجانبية تعرض تبويب التدقيق", find(dump(), "التدقيق") is not None)
+
+    # ---------- بدء الجلسة ثم الاستيراد من تبويب التدقيق ----------
+    check("الانتقال إلى تبويب التدقيق", tap_tab("التدقيق", "بدء الجلسة"))
+    check("زر بدء الجلسة ظاهر", tap_text("بدء الجلسة", 20, exact=True))
+    check("بعد بدء الجلسة يظهر زر استيراد ملف جديد وزر المزامنة", wait_for("استيراد ملف جديد", 20) is not None and find(dump(), "مزامنة") is not None)
+    check("إنهاء الجلسة غير مفعّل قبل الاعتماد", find(dump(), "«إنهاء الجلسة» يُفعَّل بعد انتهاء آخر فاتورة واعتماد التقرير") is not None)
+
+    # ---------- الاستيراد ----------
+    check("زر استيراد ملف جديد ظاهر", tap_text("استيراد ملف جديد", 20, exact=True))
+    if not pick_sample_and_preview():
+        return
+    check("عُرفت العناوين العربية تلقائياً (لا اقتراح ترتيب افتراضي)", wait_for("عُرفت الأعمدة من العناوين", 15) is not None)
+    check("أُبلغ عن الصفوف المعيبة بدل إسقاطها بصمت", wait_for("أسطر مستبعدة", 25) is not None)
+    imported = press_import()
     check("تم الاستيراد", imported)
     if not imported:
         print("--- تشخيص بعد فشل الاستيراد:", flush=True)
@@ -496,9 +504,15 @@ def main():
     check("مسح أكثر من الكمية = تجهيز زائد", wait_for("تجهيز زائد", 15) is not None)
     scan("12345678901")  # أطول من 10 خانات ولا يطابق طلباً
     check("كود أطول من 10 خانات ليس صنفاً", wait_for("رقم الطلب غير موجود", 15) is not None)
+    root = dump()
+    check("فاتورة ناقصة: يظهر «ترحيل للاستكمال»", find(root, "ترحيل للاستكمال", exact=True) is not None)
+    check("فاتورة ناقصة: لا يظهر «إنهاء الفاتورة»", find(root, "إنهاء الفاتورة", exact=True) is None)
     scan("1002")
     root = dump()
     check("الفاتورة اكتملت 100%", wait_for("100%", 15) is not None)
+    root = dump()
+    check("فاتورة مكتملة: يظهر «إنهاء الفاتورة»", find(root, "إنهاء الفاتورة", exact=True) is not None)
+    check("فاتورة مكتملة: يختفي «ترحيل للاستكمال»", find(root, "ترحيل للاستكمال", exact=True) is None)
     tap_text("إنهاء الفاتورة", 15)
     check("إقفال الفاتورة", wait_for("أُنهيت الفاتورة", 15) is not None)
     deadline = time.time() + 40
@@ -509,7 +523,7 @@ def main():
     scan("5550001112224")
     check("فتح فاتورة ثانية", wait_for("فُتح الطلب 5550001112224", 15) is not None)
     scan("2001")
-    tap_text("ترحيل لاستكمال النواقص", 15)
+    tap_text("ترحيل للاستكمال", 15)
     check("ترحيل بنواقص", wait_for("رُحِّلت الفاتورة", 15) is not None)
 
     # ---------- تعطيل الطباعة ----------
@@ -589,6 +603,27 @@ def main():
     check("لوحة المشرف: المشغّلون", wait_for("المشغّلون", 25) is not None)
     check("لوحة المشرف: سجل الأعطال", wait_for("سجل الأعطال", 25) is not None)
     check("لوحة المشرف: النسخ الاحتياطي", wait_for("نسخ احتياطي الآن", 25) is not None)
+    # إضافة مشغّل: PIN ضعيف يُرفض ثم PIN سليم يُقبل
+    check("نموذج إضافة مشغّل ظاهر", wait_for("إضافة مشغّل", 25) is not None)
+    fill_edit("اسم مشغّل جديد", "Operator2")
+    fill_edit("رمز PIN (4–8 أرقام)", "1234")
+    tap_safe("إضافة مشغّل", exact=True)
+    check("PIN ضعيف (1234) يُرفض", wait_for("لا يجوز أن يكون تسلسلاً", 20) is not None)
+    fields = edit_texts()
+    pin_field = next((f for f in fields if f.attrib.get("password") == "true"), None)
+    check("حقل PIN ظاهر بعد الرفض", pin_field is not None)
+    if pin_field is not None:
+        tap(pin_field)
+        time.sleep(0.6)
+        adb("shell", "input", "keycombination", "KEYCODE_CTRL_LEFT", "KEYCODE_A")
+        for _ in range(10):
+            adb("shell", "input", "keyevent", "KEYCODE_DEL")
+        adb("shell", "input", "text", "4826")
+        time.sleep(0.5)
+        hide_keyboard()
+    tap_safe("إضافة مشغّل", exact=True)
+    check("المشرف يضيف مشغّلاً بنجاح", wait_for("أُضيف المشغّل", 25) is not None)
+    check("المشغّل الجديد يظهر في القائمة", wait_for("Operator2", 15) is not None)
     tap_text("نسخ احتياطي الآن", 20)
     check("نسخة احتياطية ناجحة", wait_for("تم النسخ الاحتياطي", 40) is not None)
     tap_text("عرض السجل", 20)

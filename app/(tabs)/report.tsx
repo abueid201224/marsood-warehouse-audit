@@ -8,7 +8,7 @@ import { formatDateTime } from "@/lib/core/format";
 import { useEngine } from "@/lib/core/hooks";
 import { buildReportHtml, reportToText } from "@/lib/core/report";
 import { PRINT_KIND_LABELS, PRINT_STATUS_LABELS } from "@/lib/core/format";
-import { exportLabel, exportReport, pickExportFolder, type ExportKind } from "@/lib/export/files";
+import { exportLabel, exportReport, exportStatusReport, pickExportFolder, type ExportKind } from "@/lib/export/files";
 import { palette } from "@/lib/palette";
 
 export default function ReportScreen() {
@@ -51,6 +51,21 @@ export default function ReportScreen() {
     try {
       const result = await exportReport(engine, kind);
       setSaved(`حُفظ ملف ${exportLabel(kind)} «${result.name}» في ${result.folderLabel}.`);
+    } catch (cause) {
+      setMessage(`تعذر الحفظ: ${cause instanceof Error ? cause.message : "خطأ غير معروف"}`);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function saveStatus(kind: "xlsx" | "pdf") {
+    if (!engine || exporting) return;
+    setExporting(true);
+    setSaved("");
+    setMessage("");
+    try {
+      const result = await exportStatusReport(engine, kind);
+      setSaved(`حُفظ تقرير حالة المسح «${result.name}».`);
     } catch (cause) {
       setMessage(`تعذر الحفظ: ${cause instanceof Error ? cause.message : "خطأ غير معروف"}`);
     } finally {
@@ -133,6 +148,13 @@ export default function ReportScreen() {
             )}
           </Card>
           {!report.approval ? <Notice title="تقرير مرحلي — غير معتمد" body="للاطلاع فقط: الأرقام قابلة للتغير حتى انتهاء الجلسة. الطباعة والتصدير الرسمي يُفتحان بعد اعتماد التقرير." tone="warning" icon="lock-outline" /> : null}
+          <Card>
+            <SectionTitle title="تقرير حالة المسح" hint={report.approval ? "نسبة الاكتمال وأرقام الطلبات والفواتير غير الممسوحة" : "مرحلي — غير معتمد"} />
+            <View style={styles.actions}>
+              <View style={styles.action}><Button title="تصدير حالة المسح Excel" icon="file-excel-outline" variant="outline" onPress={() => void saveStatus("xlsx")} disabled={exporting} /></View>
+              <View style={styles.action}><Button title="تصدير حالة المسح PDF" icon="file-pdf-box" variant="outline" onPress={() => void saveStatus("pdf")} disabled={exporting} /></View>
+            </View>
+          </Card>
           <>
           <View style={styles.metrics}>
             <Metric label="أخطاء تجهيز" value={String(wrongTotal)} icon="close-octagon-outline" accent={wrongTotal ? palette.red : palette.tealDeep} />

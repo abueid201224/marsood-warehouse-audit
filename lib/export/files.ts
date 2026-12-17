@@ -2,6 +2,7 @@ import * as FS from "expo-file-system/legacy";
 import * as Print from "expo-print";
 import type { AuditEngine } from "@/lib/core/engine";
 import { buildReportHtml, reportToCsv } from "@/lib/core/report";
+import { buildStatusReport, statusReportHtml, statusReportWorkbook } from "@/lib/core/statusReport";
 import { BACKUP_FOLDER_KEY } from "@/lib/backup/files";
 import { SYNC_FOLDER_KEY } from "@/lib/sync/folder";
 import { buildReportWorkbook, invoicesToCsv } from "./workbook";
@@ -68,6 +69,27 @@ export async function exportReport(engine: AuditEngine, kind: ExportKind): Promi
   await writeFile(folder, base, kind, payload);
   await engine.recordEvent("export", `${base}.${META[kind].ext}`, META[kind].label);
   return { name: `${base}.${META[kind].ext}`, folderLabel: "المجلد المختار" };
+}
+
+/** يصدّر تقرير حالة المسح (Excel أو PDF) إلى مجلد الحفظ؛ يعمل قبل الاعتماد (يُوسَم «غير معتمد»). */
+export async function exportStatusReport(engine: AuditEngine, kind: "xlsx" | "pdf", fileName = ""): Promise<{ name: string }> {
+  const folder = await resolveExportFolder(engine);
+  if (!folder) throw new Error("لم يُختر مجلد للحفظ.");
+  const [invoices, session, summary] = await Promise.all([engine.listInvoices({ status: "all", limit: 100000 }), engine.sessionStatus(), engine.sessionSummary()]);
+  const report = buildStatusReport(invoices, { generatedAt: new Date().toISOString(), sessionId: session.id, approved: summary.approved, fileName });
+  const base = `marsood-scan-status-${stamp()}`;
+  let payload: { base64: string };
+  if (kind === "xlsx") {
+    const XLSX = await import("xlsx");
+    const { bytesToBase64 } = await import("@/lib/core/base64");
+    payload = { base64: bytesToBase64(statusReportWorkbook(XLSX, report)) };
+  } else {
+    const file = await Print.printToFileAsync({ html: statusReportHtml(report) });
+    payload = { base64: await FS.readAsStringAsync(file.uri, { encoding: FS.EncodingType.Base64 }) };
+  }
+  await writeFile(folder, base, kind, payload);
+  await engine.recordEvent("export", `${base}.${META[kind].ext}`, "تقرير حالة المسح");
+  return { name: `${base}.${META[kind].ext}` };
 }
 
 export function exportLabel(kind: ExportKind): string {

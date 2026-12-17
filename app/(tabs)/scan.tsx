@@ -473,10 +473,11 @@ export default function ScanScreen() {
             ) : (
               <View style={styles.actions}>
                 <View style={styles.action}>
-                  <Button title="إنهاء الفاتورة" icon="check-circle-outline" variant={invoice.short_items === 0 ? "success" : "outline"} onPress={() => finish("close")} disabled={busy} />
-                </View>
-                <View style={styles.action}>
-                  <Button title="ترحيل لاستكمال النواقص" icon="arrow-right-bold-box-outline" variant="secondary" onPress={() => finish("post")} disabled={busy || invoice.short_items === 0} />
+                  {invoice.short_items === 0 ? (
+                    <Button title="إنهاء الفاتورة" icon="check-circle-outline" variant="success" onPress={() => finish("close")} disabled={busy} />
+                  ) : (
+                    <Button title="ترحيل للاستكمال" icon="arrow-right-bold-box-outline" variant="secondary" onPress={() => finish("post")} disabled={busy} />
+                  )}
                 </View>
                 <View style={styles.action}>
                   <Button title="تراجع عن آخر مسح" icon="undo" variant="outline" onPress={undo} disabled={busy || recent.length === 0} />
@@ -538,10 +539,11 @@ export default function ScanScreen() {
             ) : (
               <View style={styles.actions}>
                 <View style={styles.action}>
-                  <Button title="إنهاء الفاتورة" icon="check-circle-outline" variant={invoice.short_items === 0 ? "success" : "outline"} onPress={() => finish("close")} disabled={busy} />
-                </View>
-                <View style={styles.action}>
-                  <Button title="ترحيل لاستكمال النواقص" icon="arrow-right-bold-box-outline" variant="secondary" onPress={() => finish("post")} disabled={busy || invoice.short_items === 0} />
+                  {invoice.short_items === 0 ? (
+                    <Button title="إنهاء الفاتورة" icon="check-circle-outline" variant="success" onPress={() => finish("close")} disabled={busy} />
+                  ) : (
+                    <Button title="ترحيل للاستكمال" icon="arrow-right-bold-box-outline" variant="secondary" onPress={() => finish("post")} disabled={busy} />
+                  )}
                 </View>
                 <View style={styles.action}>
                   <Button title="تراجع عن آخر مسح" icon="undo" variant="outline" onPress={undo} disabled={busy || recent.length === 0} />

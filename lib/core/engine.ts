@@ -62,11 +62,24 @@ export class AuditEngine {
 
   /* ----------------------------- الاستيراد ----------------------------- */
 
-  importRows(rows: ImportRow[], fileName: string): Promise<ImportSummary> {
+  /**
+   * استيراد الصفوف. الوضع الافتراضي يدمج (يستبدل الطلبات التي لم يبدأ مسحها ويتخطى ما بدأ مسحه).
+   * `replace: true` = دفعة جديدة: تُصفَّر العدادات وتُزال كل الفواتير القديمة (حتى غير الممسوحة)
+   * وتبدأ جلسة جديدة نشطة. يُسجَّل في سجل التدقيق عدد ما أُزيل؛ والواجهة تصدّر تقرير حالة المسح قبلها.
+   */
+  importRows(rows: ImportRow[], fileName: string, options: { replace?: boolean } = {}): Promise<ImportSummary> {
     return this.enqueue(() =>
       this.tx(async () => {
-        await this.requireSession();
+        await this.requireSession(options.replace ? "supervisor" : undefined);
         const at = this.now();
+        if (options.replace) {
+          const [old] = await this.db.all<{ orders: number; untouched: number }>(
+            "SELECT COUNT(*) AS orders, COALESCE(SUM(CASE WHEN done_qty = 0 THEN 1 ELSE 0 END), 0) AS untouched FROM v_invoice_stats",
+          );
+          await this.audit("import-replace", fileName, `إزالة ${old?.orders ?? 0} فاتورة قديمة (غير ممسوحة ${old?.untouched ?? 0}) وتصفير العدادات`);
+          await this.wipeSessionData();
+          await this.db.run("INSERT OR REPLACE INTO app_state (key, value) VALUES ('setting:session_status', 'active')");
+        }
         const byOrder = new Map<string, ImportRow[]>();
         for (const row of rows) {
           const key = codeKey(row.orderNo);

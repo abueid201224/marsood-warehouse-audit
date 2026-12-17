@@ -15,7 +15,9 @@ import { FIELD_LABELS, FIELD_ORDER, inspectWorkbook, mapRows, type ColumnMap, ty
 import { palette } from "@/lib/palette";
 import { SourceSheet } from "@/components/SourceSheet";
 import { ensureStorageAccess } from "@/lib/access";
-import { exportImportErrors } from "@/lib/export/files";
+import { exportImportErrors, exportStatusReport } from "@/lib/export/files";
+import { runBackup } from "@/lib/backup/files";
+import { buildStatusReport, type StatusReport } from "@/lib/core/statusReport";
 import { SYNC_FOLDER_KEY, SYNC_PROCESSED_KEY, listSyncFiles, pickSyncFolder } from "@/lib/sync/folder";
 import { addProcessed, parseProcessed, pickNewestUnprocessed, syncSignature, type SyncFile } from "@/lib/sync/select";
 
@@ -116,6 +118,7 @@ export default function ImportScreen() {
   const [ready, setReady] = useState(false);
   const { engine, error: engineError } = useEngine();
   const [busy, setBusy] = useState(false);
+  const [replacePrompt, setReplacePrompt] = useState<StatusReport | null>(null);
   const [error, setError] = useState("");
   const [fileName, setFileName] = useState("");
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
@@ -312,11 +315,46 @@ export default function ImportScreen() {
     }
   }
 
+  /** استيراد جديد: إن وُجدت فواتير قديمة يُعرض ملخص حالتها مع خيار تصدير تقريرها قبل تصفير العدادات واستبدالها. */
   async function doImport() {
     if (!engine || !parsed || parsed.rows.length === 0) return;
     setBusy(true); setError("");
     try {
-      setSummary(await engine.importRows(parsed.rows, fileName));
+      const existing = await engine.listInvoices({ status: "all", limit: 100000 });
+      if (existing.length === 0) {
+        await performImport(false);
+        return;
+      }
+      const session = await engine.sessionStatus();
+      const summary = await engine.sessionSummary();
+      setReplacePrompt(buildStatusReport(existing, { generatedAt: new Date().toISOString(), sessionId: session.id, approved: summary.approved, fileName }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر فحص البيانات الحالية.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmReplace(exportKind: "xlsx" | "pdf" | null) {
+    if (!engine || !replacePrompt) return;
+    setBusy(true); setError("");
+    try {
+      if (exportKind) await exportStatusReport(engine, exportKind, fileName);
+      await runBackup(engine, "event"); // نسخة احتياطية كاملة قبل الاستبدال؛ إن فشلت لا يُمسح شيء
+      setReplacePrompt(null);
+      await performImport(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? `${cause.message} (لم يُغيَّر شيء)` : "تعذر التصدير أو النسخ الاحتياطي؛ لم يُغيَّر شيء.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function performImport(replace: boolean) {
+    if (!engine || !parsed) return;
+    setBusy(true); setError("");
+    try {
+      setSummary(await engine.importRows(parsed.rows, fileName, { replace }));
       if (currentSig) {
         const next = addProcessed(processed, currentSig);
         setProcessed(next);
@@ -455,6 +493,25 @@ export default function ImportScreen() {
           ) : null}
         </>
       ) : null}
+      <Modal visible={!!replacePrompt} transparent animationType="fade" onRequestClose={() => setReplacePrompt(null)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 20 }}>
+          <View style={{ backgroundColor: "#FFFFFF", borderRadius: 16, padding: 20, gap: 10, maxWidth: 560, width: "100%", alignSelf: "center" }}>
+            <Text style={{ fontSize: 19, fontWeight: "800", color: palette.ink, textAlign: "right" }}>استبدال الدفعة الحالية؟</Text>
+            {replacePrompt ? (
+              <Text style={{ fontSize: 15, color: palette.text, textAlign: "right", lineHeight: 24 }}>
+                سيتم تصفير العدادات وإزالة الفواتير القديمة كلها حتى غير الممسوحة، وبدء جلسة جديدة بالملف الجديد.{"\n"}
+                الفواتير الحالية: {replacePrompt.total} — مكتملة {replacePrompt.complete}، غير مكتملة {replacePrompt.incomplete}، لم تُمسح {replacePrompt.unscanned}.{"\n"}
+                اكتمال الوحدات: {replacePrompt.overallPercent}%.{"\n"}
+                يُحفظ نسخة احتياطية كاملة تلقائياً قبل الاستبدال. يُنصح بتصدير تقرير حالة المسح أولاً.
+              </Text>
+            ) : null}
+            <Button title="تصدير تقرير Excel ثم الاستبدال" icon="file-excel-outline" variant="success" onPress={() => void confirmReplace("xlsx")} disabled={busy} />
+            <Button title="تصدير تقرير PDF ثم الاستبدال" icon="file-pdf-box" variant="success" onPress={() => void confirmReplace("pdf")} disabled={busy} />
+            <Button title="الاستبدال بدون تصدير" icon="swap-horizontal" variant="danger" onPress={() => void confirmReplace(null)} disabled={busy} />
+            <Button title="إلغاء" variant="outline" onPress={() => setReplacePrompt(null)} disabled={busy} />
+          </View>
+        </View>
+      </Modal>
       <SourceSheet visible={sheet} kind="excel" onConfirm={chooseFile} onCancel={() => setSheet(false)} />
     </Screen>
   );
