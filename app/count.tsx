@@ -12,6 +12,8 @@ import { COUNT_IMPORT_FORMATS, gridFromFile, parseCountGrid, type CountImportRes
 import { deniedMessage } from "@/lib/core/permissions";
 import { ensureStorageAccess } from "@/lib/access";
 import { readBytes } from "@/lib/io/readBytes";
+import { bytesToBase64 } from "@/lib/core/base64";
+import { OCR_KEY_SETTING, detectOcrMime, ocrTextToGrid, ocrViaVision } from "@/lib/core/ocr";
 import { asUnit, breakdown, compose, describeComposite, findRule, fromPieces, loadRules, parseScope, type PackRule, type PackScope } from "@/lib/core/packaging";
 import { exportCountXlsx, saveTextFile } from "@/lib/export/files";
 import { palette } from "@/lib/palette";
@@ -24,6 +26,7 @@ export default function CountScreen() {
   const { allowed } = usePermissions(engine);
   const [imp, setImp] = useState<{ name: string; result: CountImportResult } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ocrText, setOcrText] = useState("");
   const [mode, setMode] = useState<CountMode>("receive");
   const [rules, setRules] = useState<PackRule[]>([]);
   const [scope, setScope] = useState<PackScope | null>(null);
@@ -139,6 +142,38 @@ export default function CountScreen() {
     }
   }
 
+  async function chooseOcr() {
+    if (!engine) return;
+    if (!allowed("count-import")) return setError(deniedMessage("count-import"));
+    setError("");
+    setNote("");
+    const key = await engine.getSetting(OCR_KEY_SETTING);
+    if (!key) return setError("مفتاح OCR غير مضبوط. يضبطه المشرف من الإعدادات ← قراءة النص من الصور (OCR).");
+    const proceed = await new Promise<boolean>((resolve) => Alert.alert("قراءة OCR عبر الإنترنت", "سيُرسَل الملف المختار إلى خدمة OCR السحابية لاستخراج النص العربي، ثم تراجع النتيجة قبل الحفظ. هل تتابع؟", [
+      { text: "إلغاء", style: "cancel", onPress: () => resolve(false) },
+      { text: "متابعة", onPress: () => resolve(true) },
+    ]));
+    if (!proceed) return;
+    setBusy(true);
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({ type: ["image/*", "application/pdf"], copyToCacheDirectory: true, multiple: false });
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const asset = picked.assets[0];
+      if (asset.size && asset.size > 10 * 1024 * 1024) return setError("حجم الملف أكبر من 10 ميغابايت لـOCR. صغّر الصورة أو قسّم الملف.");
+      const bytes = await readBytes(asset.uri);
+      const mime = detectOcrMime(bytes, asset.name);
+      if (!mime) return setError("صيغة غير مدعومة لـOCR. اختر صورة (PNG/JPG/WEBP) أو PDF.");
+      const text = await ocrViaVision(fetch, key, bytesToBase64(bytes), mime);
+      setOcrText(text);
+      const result = parseCountGrid(ocrTextToGrid(text), rules, scope, "OCR");
+      setImp({ name: asset.name, result });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذرت قراءة الملف بـOCR.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function confirmImport() {
     if (!engine || !imp) return;
     setBusy(true);
@@ -212,11 +247,13 @@ export default function CountScreen() {
         <SectionTitle title="استيراد من ملف" hint={`الصيغ: ${COUNT_IMPORT_FORMATS}`} />
         <Text style={styles.label}>أعمدة الملف: كود الصنف + الكمية (حبات)، أو كرتون / علبة / حبة (تُحوَّل بقواعد التعبئة).</Text>
         <Button title={mode === "receive" ? "استيراد ملف استلام" : "استيراد ملف جرد"} icon="file-upload-outline" variant="outline" onPress={() => void chooseImport()} disabled={!engine || busy || !allowed("count-import")} />
+        <Button title="قراءة OCR من صورة / PDF ممسوح (عربي)" icon="text-recognition" variant="outline" onPress={() => void chooseOcr()} disabled={!engine || busy || !allowed("count-import")} />
         {imp ? (
           <>
             <Notice tone={imp.result.errors.length ? "warning" : "success"} title={`معاينة «${imp.name}» (${imp.result.format})`} body={`${imp.result.lines.length} سطر صالح من ${imp.result.totalRows}${imp.result.errors.length ? ` — ${imp.result.errors.length} سطر مرفوض: ${imp.result.errors.slice(0, 3).map((e) => `سطر ${e.sourceRow}: ${e.message}`).join("؛ ")}` : ""}.`} />
+            {imp.result.format === "OCR" && ocrText ? <View style={styles.ocrBox}><Text style={styles.ocrLabel}>النص المقروء (راجعه قبل التأكيد):</Text><Text style={styles.ocrText} selectable>{ocrText.slice(0, 1500)}</Text></View> : null}
             <Button title={`تأكيد استيراد ${imp.result.lines.length} سطر`} icon="check" variant="success" onPress={() => void confirmImport()} disabled={busy || imp.result.lines.length === 0} />
-            <Button title="إلغاء المعاينة" icon="close" variant="outline" onPress={() => setImp(null)} />
+            <Button title="إلغاء المعاينة" icon="close" variant="outline" onPress={() => { setImp(null); setOcrText(""); }} />
           </>
         ) : null}
       </Card>
@@ -267,5 +304,8 @@ const styles = StyleSheet.create({
   result: { color: palette.teal, fontSize: 16, fontWeight: "800", textAlign: "right" },
   tr: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: palette.line },
   td: { color: palette.text, fontSize: 15, textAlign: "right" },
+  ocrBox: { borderWidth: 1, borderColor: palette.line, borderRadius: 10, padding: 10, backgroundColor: palette.surface, gap: 4 },
+  ocrLabel: { color: palette.muted, fontSize: 14, fontWeight: "800", textAlign: "right", writingDirection: "rtl" },
+  ocrText: { color: palette.text, fontSize: 15, textAlign: "right", writingDirection: "rtl" },
   del: { color: palette.red, fontWeight: "800", fontSize: 15 },
 });

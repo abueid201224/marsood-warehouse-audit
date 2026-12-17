@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import { Button, Card, Notice, SectionTitle } from "@/components/MarsoodUI";
 import type { AuditEngine, OperatorRow, Session } from "@/lib/core/engine";
 import { BACKUP_FOLDER_KEY, BACKUP_LAST_KEY, BACKUP_LAST_WHERE_KEY, pickBackupFolder, readBackupFile, runBackup } from "@/lib/backup/files";
+import { OCR_KEY_SETTING } from "@/lib/core/ocr";
 import { palette } from "@/lib/palette";
 
 type Note = { tone: "info" | "success" | "danger" | "warning"; title: string; body: string } | null;
@@ -20,6 +21,8 @@ export function AdminPanel({ engine, session }: { engine: AuditEngine; session: 
   const [folder, setFolder] = useState("");
   const [note, setNote] = useState<Note>(null);
   const [busy, setBusy] = useState(false);
+  const [ocrKey, setOcrKey] = useState("");
+  const [ocrSet, setOcrSet] = useState(false);
 
   const load = useCallback(async () => {
     if (!supervisor) return;
@@ -27,6 +30,7 @@ export function AdminPanel({ engine, session }: { engine: AuditEngine; session: 
     const [at, where, f] = await Promise.all([engine.getSetting(BACKUP_LAST_KEY), engine.getSetting(BACKUP_LAST_WHERE_KEY), engine.getSetting(BACKUP_FOLDER_KEY)]);
     setLastBackup(at ? `${new Date(at).toLocaleString("ar-SA")} — ${where ?? ""}` : "لم يُنسخ بعد");
     setFolder(f ?? "");
+    setOcrSet(!!(await engine.getSetting(OCR_KEY_SETTING)));
   }, [engine, supervisor]);
   useEffect(() => { void load().catch(() => undefined); }, [load]);
 
@@ -133,6 +137,14 @@ export function AdminPanel({ engine, session }: { engine: AuditEngine; session: 
           <Card>
             <SectionTitle title="سجل التدقيق" hint="كل الإجراءات باسم المشغّل — للإضافة فقط ولا يمكن تعديله" />
             <Button title="عرض السجل" icon="clipboard-text-clock-outline" variant="outline" onPress={() => router.push("/audit")} />
+          </Card>
+
+          <Card>
+            <SectionTitle title="قراءة النص من الصور (OCR عربي)" hint={ocrSet ? "المفتاح مضبوط" : "غير مفعّل"} />
+            <Text style={styles.opName}>ميزة اختيارية تحتاج إنترنت: تُرسَل الصورة أو PDF الممسوح إلى خدمة Google Vision لاستخراج النص العربي والإنجليزي. بقية التطبيق يعمل دون اتصال.</Text>
+            <TextInput value={ocrKey} onChangeText={setOcrKey} placeholder="مفتاح API لخدمة OCR" accessibilityLabel="مفتاح OCR" placeholderTextColor={palette.muted} secureTextEntry autoCapitalize="none" autoCorrect={false} style={styles.input} textAlign="left" />
+            <Button title="حفظ مفتاح OCR" icon="key-outline" variant="outline" disabled={busy || ocrKey.trim().length < 10} onPress={() => void run(async () => { await engine.setSetting(OCR_KEY_SETTING, ocrKey.trim()); setOcrKey(""); setOcrSet(true); setNote({ tone: "success", title: "حُفظ المفتاح", body: "صار زر «قراءة OCR» متاحاً في شاشة الاستلام والجرد." }); })} />
+            {ocrSet ? <Button title="حذف مفتاح OCR" icon="key-remove" variant="outline" disabled={busy} onPress={() => void run(async () => { await engine.setSetting(OCR_KEY_SETTING, ""); setOcrSet(false); setNote({ tone: "info", title: "حُذف المفتاح", body: "عُطّلت ميزة OCR." }); })} /> : null}
           </Card>
         </>
       ) : null}

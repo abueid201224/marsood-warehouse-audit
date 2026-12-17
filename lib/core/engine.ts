@@ -824,7 +824,7 @@ export class AuditEngine {
 
   setSetting(key: string, value: string | null): Promise<void> {
     return this.enqueue(async () => {
-      if (!/^(sync:|backup:|operator$)/.test(key)) await this.audit("setting", key, value ? String(value).slice(0, 80) : "(مسح)");
+      if (!/^(sync:|backup:|operator$|ocr:)/.test(key)) await this.audit("setting", key, value ? String(value).slice(0, 80) : "(مسح)");
       await this.db.run("INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)", [`setting:${key}`, value]);
     });
   }
@@ -1305,7 +1305,8 @@ export class AuditEngine {
       await this.requireSession();
       const tables: Snapshot["tables"] = {};
       for (const name of SNAPSHOT_TABLES) {
-        const rows = await this.db.all<Record<string, SqlValue>>(`SELECT * FROM ${name}`);
+        // أسرار الجهاز (مفتاح OCR) لا تدخل النسخ الاحتياطية التي قد تُخزَّن سحابياً
+        const rows = await this.db.all<Record<string, SqlValue>>(name === "app_state" ? "SELECT * FROM app_state WHERE key <> 'setting:ocr:key'" : `SELECT * FROM ${name}`);
         const columns = rows.length > 0 ? Object.keys(rows[0]) : (await this.db.all<{ name: string }>(`PRAGMA table_info(${name})`)).map((c) => c.name);
         tables[name] = { columns, rows: rows.map((row) => columns.map((c) => row[c] ?? null)) };
       }
@@ -1325,6 +1326,7 @@ export class AuditEngine {
           if (!t || !Array.isArray(t.columns) || !Array.isArray(t.rows)) throw new Error(`النسخة ناقصة: الجدول ${name} غير موجود.`);
           if (!t.columns.every((c) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(c))) throw new Error("أسماء أعمدة غير صالحة في النسخة.");
         }
+        const [ocrKeyRow] = await this.db.all<{ value: string | null }>("SELECT value FROM app_state WHERE key = 'setting:ocr:key'");
         let rowsTotal = 0;
         for (const name of SNAPSHOT_TABLES) {
           await this.db.run(`DELETE FROM ${name}`);
@@ -1339,6 +1341,7 @@ export class AuditEngine {
           }
           rowsTotal += rows.length;
         }
+        if (ocrKeyRow?.value) await this.db.run("INSERT OR REPLACE INTO app_state (key, value) VALUES ('setting:ocr:key', ?)", [ocrKeyRow.value]);
         await this.audit("restore", snapshot.createdAt, `${rowsTotal} صف`);
         return { tables: SNAPSHOT_TABLES.length, rows: rowsTotal };
       }),
